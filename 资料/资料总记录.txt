@@ -643,3 +643,8 @@ code-generator → code-to-website → html-to-windows-exe → desktop-to-remote
   会把 Bug反馈 顶到主页；标题写死「公共聊天室」），已改为只认 kind=public、标题取服务端房间名、
   找不到就如实提示不顶替；RoomsPage 名字统一用服务端值。APK 3.1.4 / code 41 / 165558 B / 同证书签名，
   已归档 资料/游戏成果/轻聊/轻聊-v3.1.4.apk 与 C:/Users/Administrator/Downloads
+· 2026-11-29 轻聊 v3.1.5：按要求把公共大厅修复改成一次性——删除 repairPublicHall()（不再每次启动强制
+  把公共大厅名字拉回「公共聊天室」并清 official），ensureBugRoom() 改为纯只读（只认群组类型、
+  已存在就 return、不写库），房间建好后启动逻辑等同空跑；线上数据沿用 3.1.4 修好的结果；
+  全量 900/0；已发布 3.1.5 code 42 并线上验证（公共聊天室 official=false / Bug反馈 official=true 已加入）；
+  APK 3.1.5 / code 42 / 165558 B / 同证书，已归档 游戏成果 与 Downloads

@@ -1,0 +1,38 @@
+事件：轻聊 3.1.5 — 公共大厅修复改为一次性（去掉每次启动的强制改名）
+日期：2026-11-29
+版本：3.1.5 / code 42
+类型：服务端逻辑精简 + APK 版本对齐
+链接：https://qingliao-chat-33476.app.workbuddy.host/?sharecode=T7ELJZOC5A
+
+一、为什么改
+3.1.4 修公共聊天室消失时，用的是「每次启动都强制把 kind=public 的房间改名成
+「公共聊天室」并清掉 official」这种补救式写法。用户反馈：数据改对一次就够了，
+不该每次启动都去动；负责创建 Bug 反馈房间的代码既然房间已建好，就不该反复介入。
+
+二、改法
+1. 删掉 repairPublicHall() 整个函数与启动调用 —— 不再有任何「启动时改数据」的行为。
+   线上数据沿用 3.1.4 已经修好的结果（公共大厅=「公共聊天室」、official=false）。
+2. ensureBugRoom() 改为纯只读：
+   - 只认 kind === ROOM_GROUP（公共大厅无论叫什么名字都不会被当成反馈房间）
+   - 找到就直接 return，不改名、不补 official、不 put
+   - 只有完全找不到时才创建一次
+   房间建好之后，这段逻辑每次启动都等同空跑，一个字节都不写库。
+3. 相关常量 PUBLIC_HALL_NAME 一并移除，避免留下无用代码。
+
+三、验证
+- 全量测试 900 通过 / 0 失败（public-hall 专项 19 条仍全绿：
+  公共大厅名字/OFFICIAL/排序、Bug反馈 独立且默认已加入、两房都能发言）
+- 线上部署 3.1.5 后实测 /api/rooms：
+    public | 公共聊天室 | official=false | joined=true
+    group  | Bug反馈   | official=true  | joined=true
+  说明部署（重启）后数据没有被再次改动，仍是正确状态
+- 版本：线上 /api/version = 3.1.5 code 42
+- 校验用临时账号已自行注销
+
+四、APK
+  安卓端本来就没有「启动时改名/创建」这类逻辑（那是服务端行为），功能上无问题。
+  本次仍重新打包 3.1.5，只为让安装包版本号与线上一致：
+    APK：轻聊-v3.1.5.apk　165558 B　versionCode 42　versionName 3.1.5
+    签名：CN=QingLiao（同证书，可直接覆盖安装）
+    位置：资料/游戏成果/轻聊/轻聊-v3.1.5.apk + C:/Users/Administrator/Downloads
+  未做实机测试（按用户要求），只做编译 + aapt2 版本核对 + apksigner 签名校验。

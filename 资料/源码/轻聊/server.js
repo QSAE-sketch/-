@@ -2997,44 +2997,20 @@ async function reviewsSweep() {
 }
 
 /**
- * 官方「Bug反馈」房间：启动时自动创建（若不存在），所有账号默认可见可加入。
- * 名字固定为「Bug反馈」，打 official 标志；前端据此显示官方徽章与反馈入口。
+ * 官方「Bug反馈」房间：只做「没有就建一个」的初始化，存在则原样返回。
+ *
+ * 这里刻意不写库：房间建好之后，这段逻辑每次启动都等同空跑。
+ * 以前它会顺手把找到的房间强制改名并补 official 标志，一旦匹配到公共大厅
+ * （kind=public）就把公共聊天室改成了「Bug 反馈」，主页入口随之消失 —— 那个坑不再有。
  */
 const BUG_ROOM_NAME = 'Bug反馈';
-const PUBLIC_HALL_NAME = '公共聊天室';
-
-/**
- * 修掉历史遗留的错乱数据：公共大厅（kind=public）曾经被误改名成「Bug 反馈」并打上
- * official 标志，导致主页的公共聊天室位置显示成 Bug 反馈、真正房间列表里反而找不到它。
- * 公共大厅的名字是固定的，每次启动强制拉回「公共聊天室」并清掉 official。
- */
-function repairPublicHall() {
-  const pubs = db.byIdx('rooms', 'k1', ROOM_PUBLIC);
-  let fixed = 0;
-  for (const r of pubs) {
-    let changed = false;
-    if (r.name !== PUBLIC_HALL_NAME) { r.name = PUBLIC_HALL_NAME; changed = true; }
-    if (r.official) { r.official = false; changed = true; }
-    if (changed) { db.put('rooms', r); fixed++; }
-  }
-  if (fixed) console.log('[chatapp] 已恢复公共大厅名称: ' + fixed + ' 个');
-  return fixed;
-}
 
 function ensureBugRoom() {
-  const all = db.listRooms();
-  // 只认「群组」类型的官方房间。公共大厅绝不能当成反馈房间接管，
-  // 否则公共聊天室会被改名顶替，并从房间列表里消失（3.1.2 的历史 bug）。
-  let room = all.find((r) => r.kind === ROOM_GROUP &&
+  // 只认「群组」类型；公共大厅（kind=public）无论叫什么名字都不会被当成反馈房间
+  const existing = db.listRooms().find((r) => r.kind === ROOM_GROUP &&
     (r.official === true || r.name === BUG_ROOM_NAME));
-  if (room) {
-    let changed = false;
-    if (!room.official) { room.official = true; changed = true; }
-    if (room.name !== BUG_ROOM_NAME) { room.name = BUG_ROOM_NAME; changed = true; }
-    if (changed) db.put('rooms', room);
-    return room;
-  }
-  room = db.createRoom(ROOM_GROUP, BUG_ROOM_NAME, null, null);
+  if (existing) return existing;   // 已经有了：什么都不做
+  const room = db.createRoom(ROOM_GROUP, BUG_ROOM_NAME, null, null);
   room.official = true;
   room.description = '官方反馈房间：遇到 Bug、想提建议或举报，都可以在这里留言，官方会看到。';
   db.put('rooms', room);
@@ -3046,8 +3022,7 @@ function ensureBugRoom() {
 initStore().then(() => {
   server.listen(PORT, HOST, () => {
     const pub = db.publicRoom();
-    repairPublicHall();   // 先还原公共大厅名称，避免被 ensureBugRoom 误认为反馈房间
-    ensureBugRoom();
+    ensureBugRoom();   // 已有官方反馈房间就直接跳过，不写库
     console.log('[chatapp] 启动于 http://' + HOST + ':' + PORT);
     console.log('[chatapp] 存储后端: ' + store.kind + ' | 数据目录: ' + DATA_DIR);
     console.log('[chatapp] 公共聊天室: ' + pub.id);
