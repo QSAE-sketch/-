@@ -905,6 +905,121 @@ async function purgeAccount(userId) {
   return stats;
 }
 
+/* ---------------- 反馈箱 / 举报（3.1.0 之上从零补建） ----------------
+ * 三类内容统一存 feedback 命名空间：
+ *   bug        问题反馈 —— 官方输入文字回复
+ *   idea       功能建议 —— 官方输入文字回复
+ *   complaint  举报     —— 官方只有「留 / 不留」两个处置 + 回复文字说明
+ * 普通用户：提交、看自己的、标记已读。
+ * 官方（最高权限）：看全部待处理、回复反馈、处置举报。
+ */
+
+/** 提交反馈 / 举报。举报可带 ref（被举报消息 id / 房间 id / 用户 id） */
+route('POST', '/api/feedback', async (req, res, ctx) => {
+  const b = await readJson(req);
+  const type = ['bug', 'idea', 'complaint'].indexOf(b.type) !== -1 ? b.type : 'bug';
+  const title = String(b.title || '').trim();
+  const content = String(b.content || '').trim();
+  if (!title) return fail(res, 400, '请填写标题');
+  if (title.length > 100) return fail(res, 400, '标题最长 100 字');
+  if (!content) return fail(res, 400, '请填写内容');
+  if (content.length > 2000) return fail(res, 400, '内容最长 2000 字');
+  const fb = db.put('feedback', {
+    id: randomId('fb_'),
+    type,
+    userId: ctx.user.id,
+    userName: ctx.user.nickname || ctx.user.username,
+    title,
+    content,
+    // 举报引用：被举报的消息 / 房间 / 用户，可多项
+    refMessageId: type === 'complaint' ? (b.refMessageId || null) : null,
+    refRoomId: type === 'complaint' ? (b.refRoomId || null) : null,
+    refUserId: type === 'complaint' ? (b.refUserId || null) : null,
+    refQuote: type === 'complaint' ? String(b.refQuote || '').slice(0, 300) : '',
+    status: 'open',           // open | handled
+    reply: null,
+    decision: null,           // 仅举报：keep（留）/ remove（不留）
+    handledAt: null,
+    createdAt: now()
+  });
+  ok(res, { feedback: fb });
+});
+
+/** 我的反馈 / 举报列表（含官方回复与未读状态） */
+route('GET', '/api/feedback/mine', async (req, res, ctx) => {
+  const list = db.byIdx('feedback', 'k2', ctx.user.id).slice();
+  list.sort((a, b) => b.createdAt - a.createdAt);
+  ok(res, {
+    feedback: list.map((f) => ({
+      id: f.id, type: f.type, title: f.title, content: f.content,
+      status: f.status, reply: f.reply, decision: f.decision,
+      refQuote: f.refQuote, seenAt: f.seenAt, createdAt: f.createdAt, handledAt: f.handledAt
+    }))
+  });
+});
+
+/** 官方：全部反馈 / 举报（待处理优先） */
+route('GET', '/api/feedback', async (req, res, ctx) => {
+  if (!requireMaster(res, ctx.user)) return;
+  const list = db.list('feedback').slice();
+  list.sort((a, b) => (a.status === b.status ? b.createdAt - a.createdAt : (a.status === 'open' ? -1 : 1)));
+  ok(res, { feedback: list, pending: list.filter((f) => f.status === 'open').length });
+});
+
+/**
+ * 官方回复「问题反馈 / 建议」：输入文字回复即可。
+ */
+route('POST', '/api/feedback/:id/reply', async (req, res, ctx) => {
+  if (!requireMaster(res, ctx.user)) return;
+  const fb = db.get('feedback', ctx.params.id);
+  if (!fb) return fail(res, 404, '反馈不存在');
+  if (fb.type === 'complaint') return fail(res, 400, '举报请用处置接口（留 / 不留）');
+  const b = await readJson(req);
+  const reply = String(b.reply || '').trim();
+  if (!reply) return fail(res, 400, '请填写回复内容');
+  fb.reply = reply.slice(0, 2000);
+  fb.status = 'handled';
+  fb.handledAt = now();
+  db.put('feedback', fb);
+  ok(res, { feedback: fb });
+});
+
+/**
+ * 官方处置「举报」：只有两个决定 keep（留）/ remove（不留），可带回复文字。
+ * remove 时若引用了消息，则真正删除该消息（复用 purgeMessage，含文件字节清理）。
+ */
+route('POST', '/api/feedback/:id/decide', async (req, res, ctx) => {
+  if (!requireMaster(res, ctx.user)) return;
+  const fb = db.get('feedback', ctx.params.id);
+  if (!fb) return fail(res, 404, '举报不存在');
+  if (fb.type !== 'complaint') return fail(res, 400, '只有举报可以处置留 / 不留');
+  const b = await readJson(req);
+  const decision = b.decision === 'keep' || b.decision === 'remove' ? b.decision : '';
+  if (!decision) return fail(res, 400, '请选择「留」或「不留」');
+  const reply = String(b.reply || '').trim().slice(0, 2000);
+
+  let deletedMessage = false;
+  if (decision === 'remove' && fb.refMessageId) {
+    const m = db.getMessage(fb.refMessageId);
+    if (m && !m.purged) { await purgeMessage(m); deletedMessage = true; }
+  }
+  fb.decision = decision;
+  fb.reply = reply || (decision === 'keep' ? '核实后保留' : '核实后已删除');
+  fb.status = 'handled';
+  fb.handledAt = now();
+  db.put('feedback', fb);
+  ok(res, { feedback: fb, deletedMessage });
+});
+
+/** 用户标记「已读」官方回复，清掉未读小红点 */
+route('POST', '/api/feedback/:id/seen', async (req, res, ctx) => {
+  const fb = db.get('feedback', ctx.params.id);
+  if (!fb || fb.userId !== ctx.user.id) return fail(res, 404, '反馈不存在');
+  fb.seenAt = now();
+  db.put('feedback', fb);
+  ok(res, { ok: true });
+});
+
 /* ---------------- 最高权限：管理接口 ---------------- */
 
 /**

@@ -425,6 +425,13 @@ function meta(ns, doc) {
      */
     case 'driveFolders':
       return { k1: doc.ownerId, k2: doc.name };
+    /*
+     * 反馈 / 举报统一命名空间（3.1.0 之上从零补的合规功能）：
+     *   type = complaint（举报）/ bug（问题反馈）/ idea（功能建议）
+     *   k1 = type（官方按类型筛待处理），k2 = userId（「我的反馈」列表）
+     */
+    case 'feedback':
+      return { k1: doc.type, k2: doc.userId };
     default:
       return { k1: null, k2: null };
   }

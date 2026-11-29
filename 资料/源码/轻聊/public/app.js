@@ -2031,6 +2031,11 @@
       '<div class="set-note">默认保存到系统「下载」文件夹。若所选目录因系统版本或权限限制无法写入，' +
       '会自动降级保存到应用私有目录，并在提示中说明实际保存位置。</div></div>';
 
+    h += '<div class="card"><div class="card-h">反馈与举报</div>' +
+      '<div class="act" id="openFeedback">' +
+      (isOfficial() ? '官方反馈中心 · 处理举报 / 回复反馈 / 建议' : '反馈箱 · 提交问题 / 建议 / 举报') +
+      '</div></div>';
+
     h += '<div class="card"><div class="card-h">关于</div>' +
       '<div id="verBox" class="ver-box"><div class="ver-loading">正在读取线上版本…</div></div>' +
       '<div class="set-note">轻聊 · 聊天与文件传输<br>' +
@@ -2061,6 +2066,7 @@
     bind('btnClearCache', doClearCache);
     bind('btnClearChat', doClearChatAsk);
     bind('btnPickDir', doPickSaveDir);
+    bind('openFeedback', openFeedbackBox);
     bind('btnGoldFx', function () {
       try { localStorage.setItem(GOLDFX_KEY, goldFxOn() ? 'off' : 'on'); } catch (e) { }
       applyGoldFx();
@@ -2775,6 +2781,14 @@
       });
     }
 
+    // 举报自己以外的人的消息（官方账号也保留入口，便于自查）
+    if (!m.mine) {
+      add('举报这条消息', 'danger', function () {
+        closeActSheet();
+        openReportForm(m);
+      });
+    }
+
     box.appendChild(list);
 
     var cancel = document.createElement('button');
@@ -2789,6 +2803,230 @@
   function closeActSheet() {
     var sheet = $('actSheet');
     if (sheet) sheet.className = 'actsheet hide';
+  }
+
+  /* ---------------- 反馈箱 / 举报（3.1.0 之上从零补建） ----------------
+   * 全程使用轻聊自己的 api(method,path,body,cb) / openModal / el，
+   * 不引入任何外部代码。三类：问题 bug / 建议 idea / 举报 complaint。
+   */
+
+  /** 当前账号是否官方（最高权限）：founder 固化标记 或 30 分钟权限窗口 */
+  function isOfficial() {
+    var u = S.user;
+    if (!u) return false;
+    if (u.founder) return true;
+    return !!(u.masterUntil && u.masterUntil > Date.now());
+  }
+
+  var FB_LABEL = { bug: '问题', idea: '建议', complaint: '举报' };
+  var FB_CLS = { bug: 'gray', idea: 'ok', complaint: 'warn' };
+
+  /** 从消息操作面板发起举报：预填被举报消息引用 */
+  function openReportForm(m) {
+    var idQ = 'fbQ_' + (++askSeq);
+    var idT = 'fbT_' + (++askSeq);
+    var quote = (m.senderName || '某人') + '：' + String(m.content || (m.file ? '[文件]' : '')).slice(0, 120);
+    var h = '<div class="ask-text">举报这条消息给官方处理。官方会核实并决定「留」或「不留」。</div>' +
+      '<div class="ask-text" style="font-size:12px;color:var(--fg-3)">被举报内容：' + esc(quote) + '</div>' +
+      '<input class="ask-field" id="' + idQ + '" type="text" value="' + esc(quote) + '" readonly>' +
+      '<input class="ask-field" id="' + idT + '" type="text" placeholder="举报理由（可留空）">';
+    openModal('举报这条消息', h, function () {
+      var reason = ($(idT) ? $(idT).value : '').trim() || '违规内容举报';
+      api('POST', '/api/feedback', {
+        type: 'complaint',
+        title: '举报：' + (m.senderName || '某人的消息'),
+        content: reason,
+        refMessageId: m.id,
+        refRoomId: S.room && S.room.id,
+        refUserId: m.senderId,
+        refQuote: quote
+      }, function (err) {
+        if (err) { toast(err.message || '举报失败', 3500); return; }
+        toast('已举报，官方会尽快核实');
+      });
+    }, '提交举报');
+    setTimeout(function () { if ($(idT) && $(idT).focus) $(idT).focus(); }, 30);
+  }
+
+  /** 反馈箱总入口：官方 → 官方反馈中心；普通用户 → 我的反馈 */
+  function openFeedbackBox() {
+    if (isOfficial()) { openOfficialCenter(); return; }
+    openMyFeedback();
+  }
+
+  /** 我的反馈：列表 + 提交问题 / 建议 / 举报 */
+  function openMyFeedback() {
+    var box = el('div', 'fb-list');
+    box.style.cssText = 'max-height:56vh;overflow:auto;';
+    box.appendChild(el('div', 'empty', '加载中…'));
+
+    function render(list) {
+      box.innerHTML = '';
+      var types = [
+        { t: 'bug', n: '提交问题' },
+        { t: 'idea', n: '提出建议' },
+        { t: 'complaint', n: '举报内容' }
+      ];
+      var bar = el('div', 'fb-bar');
+      for (var k = 0; k < types.length; k++) {
+        (function (tp) {
+          var b = el('span', 'mini-btn', tp.n);
+          b.onclick = function () { openSubmitForm(tp.t); };
+          bar.appendChild(b);
+        })(types[k]);
+      }
+      box.appendChild(bar);
+
+      if (!list.length) {
+        box.appendChild(el('div', 'empty', '你还没有提交过反馈。遇到问题、有好建议或发现违规内容？点上方按钮提交。'));
+        return;
+      }
+      for (var i = 0; i < list.length; i++) {
+        var f = list[i];
+        var card = el('div', 'fb-card');
+        var head = el('div', 'fb-head');
+        head.appendChild(el('span', 'fb-title', f.title || '未命名'));
+        head.appendChild(el('span', 'fb-tag ' + FB_CLS[f.type], FB_LABEL[f.type] || f.type));
+        head.appendChild(el('span', 'fb-tag ' + (f.status === 'handled' ? 'ok' : 'gray'),
+          f.status === 'handled' ? '已处理' : '处理中'));
+        if (f.status === 'handled' && !f.seenAt) {
+          head.appendChild(el('span', 'fb-tag warn', '新回复'));
+        }
+        card.appendChild(head);
+        card.appendChild(el('div', 'fb-meta', fmtTime(f.createdAt)));
+        if (f.refQuote) card.appendChild(el('div', 'fb-quote', '举报对象：' + f.refQuote));
+        card.appendChild(el('div', 'fb-body', f.content || ''));
+        if (f.reply) {
+          var rep = el('div', 'fb-reply');
+          rep.appendChild(el('div', 'fb-reply-label', '官方回复' + (f.decision ? '（' + (f.decision === 'keep' ? '留' : '不留') + '）' : '')));
+          rep.appendChild(el('div', 'fb-reply-text', f.reply));
+          card.appendChild(rep);
+          if (!f.seenAt) api('POST', '/api/feedback/' + f.id + '/seen', {}, function () { });
+        }
+        box.appendChild(card);
+      }
+    }
+
+    api('GET', '/api/feedback/mine', null, function (err, d) {
+      box.innerHTML = '';
+      if (err) { box.appendChild(el('div', 'empty', err.message || '加载失败')); return; }
+      render((d && d.feedback) || []);
+    });
+    openModal('反馈箱', box, null, '关闭');
+  }
+
+  /** 提交表单：问题 / 建议 / 举报共用，标题 + 内容 */
+  function openSubmitForm(type) {
+    var idT = 'fbT_' + (++askSeq);
+    var idC = 'fbC_' + (++askSeq);
+    var label = type === 'idea' ? '建议' : type === 'complaint' ? '举报' : '问题';
+    var tip = type === 'complaint'
+      ? '请说明举报对象与违规原因，官方会核实并决定「留」或「不留」。'
+      : '描述你遇到的问题或想要的功能，官方回复后会出现在反馈箱。';
+    var h = '<div class="ask-text">' + tip + '</div>' +
+      '<input class="ask-field" id="' + idT + '" type="text" maxlength="100" placeholder="标题（一句话说明）">' +
+      '<textarea class="ask-field" id="' + idC + '" rows="4" style="margin-top:8px;resize:vertical" maxlength="2000" placeholder="详细内容…"></textarea>';
+    openModal('提交' + label, h, function () {
+      var title = ($(idT) ? $(idT).value : '').trim();
+      var content = ($(idC) ? $(idC).value : '').trim();
+      if (!title) { toast('请填写标题'); return false; }
+      if (!content) { toast('请填写内容'); return false; }
+      api('POST', '/api/feedback', { type: type, title: title, content: content }, function (err) {
+        if (err) { toast(err.message || '提交失败', 3500); return; }
+        toast(label + '已提交');
+        openMyFeedback();
+      });
+    }, '提交');
+    setTimeout(function () { if ($(idT) && $(idT).focus) $(idT).focus(); }, 30);
+  }
+
+  /** 官方反馈中心：举报「留 / 不留」+ 回复；反馈 / 建议文字回复 */
+  function openOfficialCenter() {
+    var box = el('div', 'fb-list');
+    box.style.cssText = 'max-height:60vh;overflow:auto;';
+    box.appendChild(el('div', 'empty', '加载中…'));
+
+    function render(list) {
+      box.innerHTML = '';
+      var pending = list.filter(function (f) { return f.status === 'open'; });
+      box.appendChild(el('div', 'fb-meta', '待处理 ' + pending.length + ' 条 / 共 ' + list.length + ' 条'));
+      if (!list.length) { box.appendChild(el('div', 'empty', '暂时没有任何反馈或举报。')); return; }
+
+      for (var i = 0; i < list.length; i++) {
+        (function (f) {
+          var card = el('div', 'fb-card');
+          var head = el('div', 'fb-head');
+          head.appendChild(el('span', 'fb-title', f.title || '未命名'));
+          head.appendChild(el('span', 'fb-tag ' + FB_CLS[f.type], FB_LABEL[f.type] || f.type));
+          head.appendChild(el('span', 'fb-tag ' + (f.status === 'handled' ? 'ok' : 'warn'),
+            f.status === 'handled' ? '已处理' : '待处理'));
+          card.appendChild(head);
+          card.appendChild(el('div', 'fb-meta', (f.userName || f.userId || '') + ' · ' + fmtTime(f.createdAt)));
+          if (f.refQuote) card.appendChild(el('div', 'fb-quote', '被举报内容：' + f.refQuote));
+          card.appendChild(el('div', 'fb-body', f.content || ''));
+          if (f.reply) {
+            var rep = el('div', 'fb-reply');
+            rep.appendChild(el('div', 'fb-reply-label', '我的回复' + (f.decision ? '（' + (f.decision === 'keep' ? '留' : '不留') + '）' : '')));
+            rep.appendChild(el('div', 'fb-reply-text', f.reply));
+            card.appendChild(rep);
+          }
+
+          if (f.status === 'open') {
+            var ta = document.createElement('textarea');
+            ta.className = 'ask-field';
+            ta.rows = 2;
+            ta.style.cssText = 'margin-top:8px;resize:vertical';
+            ta.placeholder = f.type === 'complaint' ? '处理说明（可选）' : '输入回复内容…';
+            card.appendChild(ta);
+
+            if (f.type === 'complaint') {
+              // 举报：只有「留」「不留」两个选项
+              var row = el('div', 'fb-acts');
+              var keep = el('span', 'mini-btn', '留');
+              keep.onclick = function () { decide(f.id, 'keep', ta.value); };
+              var remove = el('span', 'mini-btn danger', '不留');
+              remove.onclick = function () { decide(f.id, 'remove', ta.value); };
+              row.appendChild(keep); row.appendChild(remove);
+              card.appendChild(row);
+            } else {
+              // 反馈 / 建议：输入文字回复
+              var row2 = el('div', 'fb-acts');
+              var repBtn = el('span', 'mini-btn', '回复');
+              repBtn.onclick = function () { replyFb(f.id, ta.value); };
+              row2.appendChild(repBtn);
+              card.appendChild(row2);
+            }
+          }
+          box.appendChild(card);
+        })(list[i]);
+      }
+    }
+
+    function replyFb(id, text) {
+      text = String(text || '').trim();
+      if (!text) { toast('请填写回复内容'); return; }
+      api('POST', '/api/feedback/' + id + '/reply', { reply: text }, function (err) {
+        if (err) { toast(err.message || '回复失败', 3500); return; }
+        toast('已回复'); load();
+      });
+    }
+    function decide(id, decision, text) {
+      api('POST', '/api/feedback/' + id + '/decide', { decision: decision, reply: text || '' }, function (err) {
+        if (err) { toast(err.message || '处置失败', 3500); return; }
+        toast(decision === 'keep' ? '已保留' : '已删除并通知举报人');
+        load();
+      });
+    }
+    function load() {
+      api('GET', '/api/feedback', null, function (err, d) {
+        box.innerHTML = '';
+        if (err) { box.appendChild(el('div', 'empty', err.message || '加载失败')); return; }
+        render((d && d.feedback) || []);
+      });
+    }
+
+    load();
+    openModal('官方反馈中心', box, null, '关闭');
   }
 
   /* ---------------- 多选模式 ---------------- */
