@@ -427,6 +427,110 @@ public class Api {
         }
     }
 
+    /* ---------------- 反馈箱 / 举报（3.1.1 从零补建） ---------------- */
+
+    /** 一条反馈 / 举报 */
+    public static class Feedback {
+        public String id = "", type = "", title = "", content = "";
+        public String status = "open", reply = "", decision = "", refQuote = "";
+        public String userName = "", userId = "";
+        public long createdAt, handledAt;
+        public boolean seen;
+    }
+
+    private static Feedback parseFeedback(JSONObject o) {
+        Feedback f = new Feedback();
+        f.id = o.optString("id", "");
+        f.type = o.optString("type", "bug");
+        f.title = o.optString("title", "");
+        f.content = o.optString("content", "");
+        f.status = o.optString("status", "open");
+        f.reply = o.optString("reply", "");
+        f.decision = o.optString("decision", "");
+        f.refQuote = o.optString("refQuote", "");
+        f.userName = o.optString("userName", "");
+        f.userId = o.optString("userId", "");
+        f.createdAt = o.optLong("createdAt", 0);
+        f.handledAt = o.optLong("handledAt", 0);
+        f.seen = o.optLong("seenAt", 0) > 0;
+        return f;
+    }
+
+    /** 提交反馈 / 举报：type = bug / idea / complaint */
+    public void submitFeedback(String type, String title, String content,
+                               String refMessageId, String refRoomId, String refUserId,
+                               String refQuote) throws ApiException {
+        try {
+            JSONObject req = new JSONObject();
+            req.put("type", type);
+            req.put("title", title);
+            req.put("content", content);
+            if (refMessageId != null && refMessageId.length() > 0) req.put("refMessageId", refMessageId);
+            if (refRoomId != null && refRoomId.length() > 0) req.put("refRoomId", refRoomId);
+            if (refUserId != null && refUserId.length() > 0) req.put("refUserId", refUserId);
+            if (refQuote != null && refQuote.length() > 0) req.put("refQuote", refQuote);
+            unwrap(postJson("/api/feedback", req));
+        } catch (JSONException e) {
+            throw new ApiException("请求构造失败");
+        }
+    }
+
+    /** 我的反馈 / 举报列表 */
+    public List<Feedback> myFeedback() throws ApiException {
+        JSONObject j = unwrap(get("/api/feedback/mine"));
+        List<Feedback> out = new ArrayList<Feedback>();
+        JSONArray arr = j.optJSONArray("feedback");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) out.add(parseFeedback(o));
+            }
+        }
+        return out;
+    }
+
+    /** 官方：全部反馈 / 举报 */
+    public List<Feedback> allFeedback() throws ApiException {
+        JSONObject j = unwrap(get("/api/feedback"));
+        List<Feedback> out = new ArrayList<Feedback>();
+        JSONArray arr = j.optJSONArray("feedback");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o != null) out.add(parseFeedback(o));
+            }
+        }
+        return out;
+    }
+
+    /** 官方文字回复「问题 / 建议」 */
+    public void replyFeedback(String id, String reply) throws ApiException {
+        try {
+            JSONObject req = new JSONObject();
+            req.put("reply", reply);
+            unwrap(postJson("/api/feedback/" + id + "/reply", req));
+        } catch (JSONException e) {
+            throw new ApiException("请求构造失败");
+        }
+    }
+
+    /** 官方处置举报：decision = keep（留）/ remove（不留） */
+    public void decideFeedback(String id, String decision, String reply) throws ApiException {
+        try {
+            JSONObject req = new JSONObject();
+            req.put("decision", decision);
+            req.put("reply", reply == null ? "" : reply);
+            unwrap(postJson("/api/feedback/" + id + "/decide", req));
+        } catch (JSONException e) {
+            throw new ApiException("请求构造失败");
+        }
+    }
+
+    /** 标记官方回复已读 */
+    public void seenFeedback(String id) throws ApiException {
+        unwrap(postJson("/api/feedback/" + id + "/seen", new JSONObject()));
+    }
+
     /** 版本 / 更新记录 / 公告（公开接口，不需要登录） */
     public JSONObject version() throws ApiException {
         return unwrap(get("/api/version"));

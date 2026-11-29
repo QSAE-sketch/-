@@ -569,6 +569,29 @@ public class ChatActivity extends Activity {
             }
         });
         body.addView(del);
+
+        // 举报别人的消息（官方账号也保留入口，便于自查）
+        if (!m.mine) {
+            body.addView(Ui.gap(this, 8));
+            TextView rp = Ui.dangerBtn(this, "举报这条消息");
+            rp.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Intent it = new Intent(ChatActivity.this, FeedbackActivity.class);
+                    String quote = (m.senderName == null ? "某人" : m.senderName) + "：" +
+                            String.valueOf(m.content == null ? (m.file != null ? "[文件]" : "") : m.content);
+                    if (quote.length() > 120) quote = quote.substring(0, 120);
+                    it.putExtra("title", "举报：" + (m.senderName == null ? "某人的消息" : m.senderName));
+                    it.putExtra("content", "请说明举报理由");
+                    it.putExtra("refMsg", m.id);
+                    it.putExtra("refRoom", roomId);
+                    it.putExtra("refUser", m.senderId);
+                    it.putExtra("quote", quote);
+                    startActivity(it);
+                }
+            });
+            body.addView(rp);
+        }
+
         Dlg.base(this, "消息", body, "取消", null, null);
     }
 

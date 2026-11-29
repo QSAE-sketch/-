@@ -87,9 +87,33 @@ public class SettingsActivity extends Activity {
         renderTheme();
         renderFont();
         renderFx();
+        renderFeedback();
         renderStorage();
         renderDownload();
         renderAbout();
+    }
+
+    /** 反馈与举报：普通用户进反馈箱；官方进官方反馈中心 */
+    private void renderFeedback() {
+        LinearLayout c = Ui.card(this);
+        c.setLayoutParams(Ui.cardLp());
+        c.addView(Ui.cardHead(this, "反馈与举报"));
+        boolean official = api.user != null && (api.user.founder || api.user.master);
+        LinearLayout row = Ui.row(this);
+        row.setPadding(0, Ui.dp(10), 0, Ui.dp(4));
+        row.addView(Ui.text(this,
+                official ? "官方反馈中心 · 处理举报 / 回复反馈 / 建议" : "反馈箱 · 提交问题 / 建议 / 举报",
+                14.5f, Ui.fg));
+        row.addView(Ui.spacer(this));
+        row.addView(Ui.text(this, "›", 18, Ui.fg3));
+        row.setClickable(true);
+        row.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(SettingsActivity.this, FeedbackActivity.class));
+            }
+        });
+        c.addView(row);
+        box.addView(c);
     }
 
     /* ---------------- 外观·主题 ---------------- */

@@ -60,6 +60,13 @@
             android:name=".SkinActivity"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
             android:exported="false" />
+
+        <!-- 反馈箱 / 举报（官方为反馈中心） -->
+        <activity
+            android:name=".FeedbackActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

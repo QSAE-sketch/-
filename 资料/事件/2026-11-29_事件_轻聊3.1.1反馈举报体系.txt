@@ -1,0 +1,47 @@
+2026-11-29 轻聊 3.1.1：回退 3.1.0 + 从零补建反馈箱与举报体系
+============================================================
+
+【背景】
+3.2.0 的反馈箱照搬天线 OPENWIRE 代码出 bug：独立 script 拿不到 app.js IIFE 内部函数，
+api() 回调式被当 Promise 用，弹层裸渲染。大佬要求 Git 回退、从零补、跑全量、发布。
+
+【Git 操作】
+- 旧 3.2.0 乱代码 → 远程 tag 999.999.999（037e8f9）永久存档
+- 本地/远程 main 回退并覆盖为 3.1.1（6b5d398），基于 3.1.0 干净基线（a163955）
+- 本地备份分支 backup/3.2.0-before-reset 已删（旧代码在远程 tag）
+
+【从零补建（不照搬外部代码）】
+网页端：
+- 反馈箱集成设置页（不在「我的」页）
+- 消息点击操作面板加「举报这条消息」，自动引用内容与发送人
+- 官方账号看到「官方反馈中心」：举报只有「留/不留」+说明；问题/建议文字回复
+
+服务端（6 路由）：
+- POST /api/feedback（bug/idea/complaint，可带 ref 引用）
+- GET /api/feedback/mine（我的，含回复与未读）
+- GET /api/feedback（官方全部，需最高权限）
+- POST /api/feedback/:id/reply（文字回复 bug/idea）
+- POST /api/feedback/:id/decide（举报 keep/remove，remove 真删消息含文件字节）
+- POST /api/feedback/:id/seen（标记已读）
+- db.js 加 feedback 命名空间（k1=type, k2=userId）
+
+APK 原生端（3.1.1）：
+- 新增 FeedbackActivity.java：普通用户提交/列表/看回复；官方反馈中心处理
+- Api.java 加 6 方法 + Feedback 数据模型
+- ChatActivity 消息长按菜单加「举报这条消息」（Intent 预填引用）
+- SettingsActivity 加反馈入口卡片
+- AndroidManifest 注册新 Activity
+- 编译：JDK22 + Gradle 8.9 assembleRelease，BUILD SUCCESSFUL
+- 验证：包名 com.qingliao.app / versionCode 38 / versionName 3.1.1 / minSdk 21
+       签名 v1+v2 通过；classes.dex 含 FeedbackActivity；APK 160KB
+
+【测试】
+- 新增 test/feedback.js（29 条：三类提交、权限隔离、参数校验、留/不留、真删消息、已读）
+- 全量 node tools/run-suite.js local：846 通过 / 0 失败（原 817 + 新增 29）
+- 途中坑：测试单跑全绿、进套件挂 13 条「请先登录」——perm.js 先跑占用「刘子墨」账号，
+  改用随机账号 + permKey 激活 master 后解决
+
+【发布与归档】
+- 线上站点已发布 3.1.1：https://qingliao-chat-33476.app.workbuddy.host/?sharecode=T7ELJZOC5A
+- APK 归档：资料/游戏成果/轻聊/轻聊-v3.1.1.apk（二进制不入库，说明.txt 已更新索引）
+- 资料总记录.txt 已追加 2 条
