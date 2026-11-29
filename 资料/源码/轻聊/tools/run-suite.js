@@ -41,6 +41,7 @@ const TESTS = [
   'test/feedback.js',
   'test/reviews.js',
   'test/penalty.js',
+  'test/public-hall.js',
   'test/skins.js',
   'test/ui.js'
 ];

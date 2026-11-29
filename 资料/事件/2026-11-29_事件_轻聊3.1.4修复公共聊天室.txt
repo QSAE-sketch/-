@@ -1,0 +1,57 @@
+事件：轻聊 3.1.4 — 修「公共聊天室看不到」（公共大厅被反馈房间顶替）
+日期：2026-11-29
+版本：3.1.4 / code 41
+类型：线上数据错乱修复（服务端为主，无 APK 改动）
+链接：https://qingliao-chat-33476.app.workbuddy.host/?sharecode=T7ELJZOC5A
+
+一、用户报的现象
+- 主页上看不到「公共聊天室」，那个位置显示成了「Bug 反馈」。
+- 房间页里找不到官方的「Bug反馈」房间（只有主页那个错位的）。
+- 用户要求：Bug 反馈放到「房间」那一栏，不要顶替主页的公共聊天室。
+
+二、现场取证（线上 /api/rooms 实测）
+  public | Bug 反馈   | official=false | publicHall=true  | members=2  id=r_648bc70c...
+  group  | Bug反馈    | official=true  | publicHall=false | members=0  id=r_60cbbb34...
+  → 公共大厅的名字在历史数据里被改成了「Bug 反馈」（中间带空格），
+    而真正的反馈房间是独立群房间、无人是成员，所以两边都错位。
+
+三、根因
+  ensureBugRoom() 的查找条件：all.find(r => r.official === true || r.name === BUG_ROOM_NAME)
+  —— 只按 official 标志/名字找人，没有限定 kind。
+  一旦 public 房间被打过 official 或名字撞上「Bug反馈」，它就会被当成反馈房间接管：
+   • 房间被改成 official=true → 前端主页把它当官方房间显示
+   • 它的 kind 仍是 public → 房间页 renderRooms() 里 `if (r.kind === 'public') continue`
+     直接跳过，于是「房间」那一栏永远看不到它
+  两条叠加 = 公共聊天室消失 + Bug反馈 不在房间页。
+
+四、修复（server.js）
+  1. 新增 PUBLIC_HALL_NAME='公共聊天室' 与 repairPublicHall()：
+     启动时遍历 kind=public 的房间，强制把名字拉回「公共聊天室」并清掉 official。
+     （线上那条被污染的数据因此自动恢复，不需要手工改库）
+  2. ensureBugRoom() 查找条件加 kind === ROOM_GROUP：
+     公共大厅再也不会被误认成反馈房间，反馈房间只可能是群组类型。
+  3. 启动顺序：db.publicRoom() → repairPublicHall() → ensureBugRoom()，
+     先还原再查找，避免同一进程内继续被顶替。
+  4. /api/rooms：对 official 的群组房间自动 addMember，
+     让「Bug反馈」直接出现在房间页「我已加入 / 我创建的」里，
+     而不是丢在「其他房间」等用户手动点加入；成员数也开始正常累计。
+
+五、验证
+  - 新增 test/public-hall.js（19 条）锁死不变量：
+    * 公共大厅有且只有一个、名字「公共聊天室」、kind=public、publicHall=true、无 official
+    * publicRoomId 指向公共大厅、默认已加入、排在房间列表第一位
+    * 存在独立的群组型 Bug反馈 房间，id 不等于 publicRoomId、默认已加入
+    * 新注册账号同样默认可见且默认是成员
+    * 两个房间都能正常发消息、跨账号可读
+  - 全量测试：900 通过 / 0 失败（原 881 + 新增 19）
+  - 脏数据复现：本地把 public 房间改成 name='Bug 反馈' + official=true，重启服务后
+    自动恢复为 name='公共聊天室' + official=false，测试仍 19/0
+  - 线上部署 3.1.4 后实测 /api/rooms：
+    public | 公共聊天室 | official=false | joined=true | members=2
+    group  | Bug反馈   | official=true  | joined=true | members=1
+  - 诊断用临时账号已通过 /api/account/delete 自行注销，未在线上留垃圾
+
+六、APK 说明
+  安卓端代码本轮没有改动（HomePage 显示的公共聊天室名字、RoomsPage 的官方徽章
+  都是读服务端数据），服务端修好后 App 端同样恢复正常，不需要重装 APK。
+  当前 APK 仍是 v3.1.3（165434 B，code 40，同证书签名）。

@@ -1510,6 +1510,13 @@ route('GET', '/api/rooms', async (req, res, ctx) => {
   const pub = db.publicRoom();
   if (!db.isMember(pub.id, ctx.user.id)) db.addMember(pub.id, ctx.user.id, 'member');
   const all = db.listRooms();
+  // 官方房间（Bug反馈）对所有人开放：直接算作成员，让它出现在房间页「我已加入」里，
+  // 而不是丢在「其他房间」等用户手动点加入。
+  for (const r of all) {
+    if (r.kind === ROOM_GROUP && r.official && !db.isMember(r.id, ctx.user.id)) {
+      db.addMember(r.id, ctx.user.id, 'member');
+    }
+  }
   const mine = all.filter((r) => {
     // 私聊不是房间：不进入房间列表。私聊只通过好友页 /api/dm/:userId 进入，
     // 出现在房间列表里既不符合语义，也会误让人以为「房间=谁都能看到」。
@@ -2994,9 +3001,32 @@ async function reviewsSweep() {
  * 名字固定为「Bug反馈」，打 official 标志；前端据此显示官方徽章与反馈入口。
  */
 const BUG_ROOM_NAME = 'Bug反馈';
+const PUBLIC_HALL_NAME = '公共聊天室';
+
+/**
+ * 修掉历史遗留的错乱数据：公共大厅（kind=public）曾经被误改名成「Bug 反馈」并打上
+ * official 标志，导致主页的公共聊天室位置显示成 Bug 反馈、真正房间列表里反而找不到它。
+ * 公共大厅的名字是固定的，每次启动强制拉回「公共聊天室」并清掉 official。
+ */
+function repairPublicHall() {
+  const pubs = db.byIdx('rooms', 'k1', ROOM_PUBLIC);
+  let fixed = 0;
+  for (const r of pubs) {
+    let changed = false;
+    if (r.name !== PUBLIC_HALL_NAME) { r.name = PUBLIC_HALL_NAME; changed = true; }
+    if (r.official) { r.official = false; changed = true; }
+    if (changed) { db.put('rooms', r); fixed++; }
+  }
+  if (fixed) console.log('[chatapp] 已恢复公共大厅名称: ' + fixed + ' 个');
+  return fixed;
+}
+
 function ensureBugRoom() {
   const all = db.listRooms();
-  let room = all.find((r) => r.official === true || r.name === BUG_ROOM_NAME);
+  // 只认「群组」类型的官方房间。公共大厅绝不能当成反馈房间接管，
+  // 否则公共聊天室会被改名顶替，并从房间列表里消失（3.1.2 的历史 bug）。
+  let room = all.find((r) => r.kind === ROOM_GROUP &&
+    (r.official === true || r.name === BUG_ROOM_NAME));
   if (room) {
     let changed = false;
     if (!room.official) { room.official = true; changed = true; }
@@ -3016,6 +3046,7 @@ function ensureBugRoom() {
 initStore().then(() => {
   server.listen(PORT, HOST, () => {
     const pub = db.publicRoom();
+    repairPublicHall();   // 先还原公共大厅名称，避免被 ensureBugRoom 误认为反馈房间
     ensureBugRoom();
     console.log('[chatapp] 启动于 http://' + HOST + ':' + PORT);
     console.log('[chatapp] 存储后端: ' + store.kind + ' | 数据目录: ' + DATA_DIR);
