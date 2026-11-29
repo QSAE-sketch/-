@@ -9,7 +9,7 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * 主页：公共聊天室入口、提示、皮肤入口、其他入口。
+ * 主页：公共聊天室入口、公告、提示、其他入口。
  * 对应网页版手机端的第一屏。
  */
 public class HomePage extends Page {
@@ -30,9 +30,11 @@ public class HomePage extends Page {
                     List<Api.Room> rooms = act.api().rooms();
                     Api.Room pub = null;
                     for (int i = 0; i < rooms.size(); i++) {
+                        // 只认 kind=public 的公共大厅。绝不拿第一个房间兜底：
+                        // 否则公共大厅缺失时会把「Bug反馈」等房间顶替到主页，看起来就像
+                        // 公共聊天室被替换掉了（网页端出过同一类错位）。
                         if ("public".equals(rooms.get(i).kind)) { pub = rooms.get(i); break; }
                     }
-                    if (pub == null && rooms.size() > 0) pub = rooms.get(0);
                     publicRoom = pub;
                     try {
                         online = act.api().onlineCount();
@@ -67,29 +69,38 @@ public class HomePage extends Page {
     private void render() {
         clear();
 
-        /* ---- 公共聊天室 ---- */
+        /* ---- 公共聊天室（kind=public 才显示；拿不到就如实提示，不顶替） ---- */
+        final String pubName = (publicRoom != null && publicRoom.name != null
+                && publicRoom.name.length() > 0) ? publicRoom.name : "公共聊天室";
         LinearLayout c1 = Ui.card(act);
         c1.setLayoutParams(Ui.cardLp());
-        c1.setClickable(true);
-        c1.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (publicRoom != null) act.openRoom(publicRoom.id, "公共聊天室");
-            }
-        });
-        LinearLayout r1 = Ui.row(act);
-        TextView name = Ui.bold(act, "公共聊天室", 15.5f, Ui.fg);
-        r1.addView(name);
-        r1.addView(Ui.gapW(act, 8));
-        r1.addView(Ui.badge(act, "全员可发言"));
-        r1.addView(Ui.gapW(act, 6));
-        r1.addView(Ui.badge(act, online + " 人同时在线"));
-        r1.addView(Ui.spacer(act));
-        r1.addView(Ui.text(act, "›", 18, Ui.fg3));
-        c1.addView(r1);
-        c1.addView(Ui.gap(act, 7));
-        int joined = publicRoom == null ? 0 : publicRoom.memberCount;
-        c1.addView(Ui.text(act, joined + " 人已加入 · 所有登录用户均可发送文字/图片/视频/文件",
-                12.5f, Ui.fg3));
+        if (publicRoom != null) {
+            c1.setClickable(true);
+            c1.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    act.openRoom(publicRoom.id, pubName);
+                }
+            });
+            LinearLayout r1 = Ui.row(act);
+            r1.addView(Ui.bold(act, pubName, 15.5f, Ui.fg));
+            r1.addView(Ui.gapW(act, 8));
+            r1.addView(Ui.badge(act, "全员可发言"));
+            r1.addView(Ui.gapW(act, 6));
+            r1.addView(Ui.badge(act, online + " 人同时在线"));
+            r1.addView(Ui.spacer(act));
+            r1.addView(Ui.text(act, "›", 18, Ui.fg3));
+            c1.addView(r1);
+            c1.addView(Ui.gap(act, 7));
+            c1.addView(Ui.text(act, publicRoom.memberCount + " 人已加入 · 所有登录用户均可发送文字/图片/视频/文件",
+                    12.5f, Ui.fg3));
+        } else {
+            LinearLayout r1 = Ui.row(act);
+            r1.addView(Ui.bold(act, "公共聊天室", 15.5f, Ui.fg));
+            r1.addView(Ui.spacer(act));
+            c1.addView(r1);
+            c1.addView(Ui.gap(act, 7));
+            c1.addView(Ui.text(act, "暂时连不上公共聊天室，下拉刷新或稍后再进", 12.5f, Ui.fg3));
+        }
         box.addView(c1);
 
         /* ---- 官方公告（有内容才显示） ---- */

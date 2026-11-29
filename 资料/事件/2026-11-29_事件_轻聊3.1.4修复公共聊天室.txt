@@ -51,7 +51,17 @@
     group  | Bug反馈   | official=true  | joined=true | members=1
   - 诊断用临时账号已通过 /api/account/delete 自行注销，未在线上留垃圾
 
-六、APK 说明
-  安卓端代码本轮没有改动（HomePage 显示的公共聊天室名字、RoomsPage 的官方徽章
-  都是读服务端数据），服务端修好后 App 端同样恢复正常，不需要重装 APK。
-  当前 APK 仍是 v3.1.3（165434 B，code 40，同证书签名）。
+六、APK（已同步更新为 3.1.4）
+  安卓端存在同源隐患，已一并修掉：
+  • HomePage 找公共大厅时写的是「找不到就用 rooms.get(0) 兜底」——
+    公共大厅缺失时会把 Bug反馈 顶到主页，而标题又写死「公共聊天室」，
+    点进去却是反馈房间，正是用户报的那种错位。现改为只认 kind=public，
+    找不到就显示「暂时连不上公共聊天室」，不顶替任何房间。
+  • 主页标题改用服务端下发的 room.name，点击进房的标题也用它。
+  • RoomsPage 原来把 kind=public 的名字写死成「公共聊天室」，现统一用服务端值
+    （只在下发为空时才回退），避免两端各写一份导致不一致。
+  构建：assembleRelease 成功，BUILD SUCCESSFUL
+    APK：轻聊-v3.1.4.apk　165558 B（约 162 KB）　versionCode 41　versionName 3.1.4
+    签名：CN=QingLiao（与历史版本同一证书，可直接覆盖安装）
+    位置：资料/游戏成果/轻聊/轻聊-v3.1.4.apk + C:/Users/Administrator/Downloads
+  按用户要求未做实机测试，仅做了编译 + aapt2 版本核对 + apksigner 签名校验。

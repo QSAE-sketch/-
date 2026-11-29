@@ -73,7 +73,10 @@ public class RoomsPage extends Page {
 
             LinearLayout left = Ui.col(act);
             LinearLayout nameRow = Ui.row(act);
-            String label = "public".equals(r.kind) ? "公共聊天室" : r.name;
+            // 名字一律用服务端下发的：公共大厅服务端固定叫「公共聊天室」，
+            // 这里再写死一份容易出现两头不一致（网页端修过一次同类错位）。
+            final String label = (r.name != null && r.name.length() > 0) ? r.name
+                    : ("public".equals(r.kind) ? "公共聊天室" : "未命名房间");
             TextView nm = Ui.text(act, label, 15, Ui.fg);
             nameRow.addView(nm);
             if (r.official) {
@@ -106,7 +109,7 @@ public class RoomsPage extends Page {
 
             row.setOnClickListener(new View.OnClickListener() {
                 public void onClick(View v) {
-                    act.openRoom(r.id, "public".equals(r.kind) ? "公共聊天室" : r.name);
+                    act.openRoom(r.id, label);
                 }
             });
             row.setOnLongClickListener(new View.OnLongClickListener() {
