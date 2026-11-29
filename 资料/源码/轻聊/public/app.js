@@ -1842,19 +1842,6 @@
     }
     h += '</div></div>';
 
-    /* 存储配额：每人 2GB，超出后禁止上传 */
-    var st = S.storage;
-    var pct = st ? st.percent : 0;
-    h += '<div class="card"><div class="card-h">我的存储空间</div>' +
-      '<div class="quota-box">' +
-      '<div class="quota-top"><span class="quota-used">' +
-      (st ? st.usedText + ' / ' + st.quotaText : '统计中…') + '</span>' +
-      '<span class="quota-remain">剩余 ' + (st ? st.remainText : '…') + '</span></div>' +
-      '<div class="quota-track"><div class="quota-fill' + (pct >= 90 ? ' warn' : '') +
-      '" style="width:' + pct + '%"></div></div>' +
-      '<div class="r-sub">每个账号 2GB 配额，超出后无法上传新文件；删除文件即可释放空间</div>' +
-      '</div></div>';
-
     h += '<div class="card"><div class="card-h">功能说明</div>' +
       '<div style="padding:11px 13px;font-size:13px;color:var(--fg-2);line-height:1.8">' +
       '· 数据全部存储在服务端，设备关机后其它设备仍可正常收发<br>' +
@@ -1887,15 +1874,7 @@
     renderMyAvatar();
     bind('permActivate', doActivatePerm);
     bind('openNetdisk', function () { switchView('drive'); });
-    // 首次进来还没有配额数据：拉一次再重绘（用 loading 标记防止渲染循环）
-    if (!S.storage && !S.storageLoading) {
-      S.storageLoading = true;
-      loadStorage(function () {
-        S.storageLoading = false;
-        if (S.view === 'me') renderMe();
-      });
-    }
-    // 举报点数同理：进「我的」页顺手刷新一次（5 秒内不重复拉，避免重绘循环）
+    // 举报点数：进「我的」页顺手刷新一次（5 秒内不重复拉，避免重绘循环）
     if (!S.penaltyLoading && (!S.penalty || (Date.now() - (S.penaltyAt || 0) > 5000))) {
       S.penaltyLoading = true;
       loadPenalty(function () {
