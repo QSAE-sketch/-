@@ -27,6 +27,7 @@ public class MePage extends Page {
             public void run() {
                 try {
                     act.api().me();
+                    act.api().penalty();
                 } catch (Exception ignored) {
                 }
                 JSONObject v = null;
@@ -104,6 +105,28 @@ public class MePage extends Page {
         }, false);
         box.addView(c2);
 
+        /* ---- 举报与封禁：点数 / 门槛 / 已封次数，规则在「关于」里 ---- */
+        Api.Penalty pen = act.api().penaltyState == null ? new Api.Penalty() : act.api().penaltyState;
+        LinearLayout c4 = Ui.card(act);
+        c4.setLayoutParams(Ui.cardLp());
+        c4.addView(Ui.cardHead(act, "▲ 举报与封禁"));
+        LinearLayout pb = Ui.col(act);
+        pb.setPadding(Ui.dp(13), 0, Ui.dp(13), Ui.dp(13));
+        pb.addView(kv("当前举报点数", pen.points + " / " + pen.threshold));
+        pb.addView(kv("历史封禁次数", pen.banCount + " 次"));
+        if (pen.banned) {
+            pb.addView(Ui.text(act, "▲ 当前处于封禁中，剩余 " + remainText(pen.banRemainMs),
+                    12, Ui.danger));
+        } else {
+            pb.addView(Ui.text(act, "再被判定违规 " + pen.remainToBan + " 次即封禁 "
+                    + pen.nextBanDays + " 天", 11.5f, Ui.fg3));
+        }
+        pb.addView(Ui.text(act,
+                "被举报且判定违规：+1 点；虚假举报：+2 点；成功举报他人：-1 点。",
+                11.5f, Ui.fg3));
+        c4.addView(pb);
+        box.addView(c4);
+
         /* ---- 退出 / 注销 ---- */
         LinearLayout c3 = Ui.card(act);
         c3.setLayoutParams(Ui.cardLp());
@@ -126,9 +149,29 @@ public class MePage extends Page {
         box.addView(foot);
     }
 
+    /** 左标签右数值的一行 */
+    private LinearLayout kv(String label, String value) {
+        LinearLayout r = Ui.row(act);
+        r.setPadding(0, Ui.dp(3), 0, Ui.dp(3));
+        r.addView(Ui.text(act, label, 13, Ui.fg2));
+        r.addView(Ui.spacer(act));
+        r.addView(Ui.bold(act, value, 13.5f, Ui.fg));
+        return r;
+    }
+
+    /** 剩余毫秒 → 「6 天 23 小时」 */
+    private static String remainText(long ms) {
+        long v = Math.max(0, ms);
+        long d = v / 86400000L;
+        long h = (v % 86400000L) / 3600000L;
+        long m = (v % 3600000L) / 60000L;
+        if (d > 0) return d + " 天" + (h > 0 ? " " + h + " 小时" : "");
+        if (h > 0) return h + " 小时" + (m > 0 ? " " + m + " 分" : "");
+        return Math.max(1, m) + " 分钟";
+    }
+
     private void entry(LinearLayout parent, String title, String sub, final Runnable onClick,
-                       boolean arrow) {
-        LinearLayout row = Ui.row(act);
+                       boolean arrow) {        LinearLayout row = Ui.row(act);
         row.setPadding(Ui.dp(11), Ui.dp(11), Ui.dp(11), Ui.dp(11));
         row.setClickable(true);
         LinearLayout left = Ui.col(act);
@@ -265,6 +308,21 @@ public class MePage extends Page {
             body.addView(Ui.gap(act, 8));
             body.addView(Ui.text(act, "联系：" + contact, 12, Ui.fg3));
         }
+
+        /* 举报与封禁规则：门槛随「第几次被封」递减 */
+        body.addView(Ui.gap(act, 12));
+        body.addView(Ui.bold(act, "举报与封禁规则", 13.5f, Ui.fg));
+        body.addView(Ui.gap(act, 4));
+        body.addView(kv("第 1 次封禁", "20 点 · 封 7 天"));
+        body.addView(kv("第 2 次", "15 点 · 封 14 天"));
+        body.addView(kv("第 3 次", "10 点 · 封 28 天"));
+        body.addView(kv("第 4 次及以后", "5 点 · 封 56 天起"));
+        body.addView(Ui.gap(act, 6));
+        TextView rule = Ui.text(act,
+                "计点：被举报且判定违规 +1 点；虚假举报 +2 点；成功举报他人 -1 点。" +
+                "点数达到门槛即自动封禁，封禁后点数清零、门槛降到下一档。", 11.5f, Ui.fg3);
+        rule.setLineSpacing(0, 1.5f);
+        body.addView(rule);
         Dlg.base(act, "关于", body, "关闭", null, null);
     }
 

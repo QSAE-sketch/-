@@ -160,6 +160,10 @@ public class Api {
                 else if (r.status == 404) e = "内容不存在";
                 else e = "操作失败，请稍后重试";
             }
+            // 账号被封禁：把封禁信息广播出去，由 MainActivity 整屏提示并退回登录页
+            if (j.optBoolean("banned", false) && bannedListener != null) {
+                bannedListener.onBanned(e, j.optLong("banRemainMs", 0), j.optInt("banCount", 0));
+            }
             throw new ApiException(e);
         }
         return j;
@@ -168,6 +172,15 @@ public class Api {
     public static class ApiException extends Exception {
         public ApiException(String m) { super(m); }
     }
+
+    /* ---------------- 封禁全局回调 ---------------- */
+
+    /** 账号被封禁时回调（在后台线程触发，调用方自己切回 UI 线程） */
+    public interface BannedListener {
+        void onBanned(String message, long remainMs, int banCount);
+    }
+
+    public static volatile BannedListener bannedListener;
 
     /* ---------------- 数据模型 ---------------- */
 
@@ -178,9 +191,15 @@ public class Api {
         public boolean founder, master;
     }
 
+    /** 举报点数 / 封禁状态（/api/penalty） */
+    public static class Penalty {
+        public int points, banCount, threshold, remainToBan, nextBanDays;
+        public boolean banned;
+        public long banRemainMs, bannedUntil;
+    }
+
     /** 好友（用于私聊入口）。私聊不是房间，单独走这里，不进房间列表。 */
-    public static class Friend {
-        public String id = "", username = "", nickname = "", initial = "", avatarColor = "";
+    public static class Friend {        public String id = "", username = "", nickname = "", initial = "", avatarColor = "";
         public String avatar = "";
     }
 
@@ -354,7 +373,32 @@ public class Api {
         ensureGateway();
         JSONObject j = unwrap(get("/api/me"));
         user = parseUser(j.optJSONObject("user"));
+        penaltyState = parsePenalty(j.optJSONObject("penalty"));
         return user;
+    }
+
+    /** 举报点数 / 封禁状态（「我的」页展示用） */
+    public Penalty penaltyState = new Penalty();
+
+    public Penalty penalty() throws ApiException {
+        ensureGateway();
+        JSONObject j = unwrap(get("/api/penalty"));
+        penaltyState = parsePenalty(j.optJSONObject("penalty"));
+        return penaltyState;
+    }
+
+    private Penalty parsePenalty(JSONObject o) {
+        Penalty p = new Penalty();
+        if (o == null) return p;
+        p.points = o.optInt("points", 0);
+        p.banCount = o.optInt("banCount", 0);
+        p.threshold = o.optInt("threshold", 20);
+        p.remainToBan = o.optInt("remainToBan", p.threshold);
+        p.nextBanDays = o.optInt("nextBanDays", 7);
+        p.banned = o.optBoolean("banned", false);
+        p.banRemainMs = o.optLong("banRemainMs", 0);
+        p.bannedUntil = o.optLong("bannedUntil", 0);
+        return p;
     }
 
     public void setNickname(String nick) throws ApiException {

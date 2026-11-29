@@ -6,7 +6,16 @@
     体积：约 666 KB（681472 B）
     位置：U 盘记忆库 资料/游戏成果/轻聊/轻聊.exe（离线副本）
 - 轻聊-v3.1.1.apk　（命名规则：轻聊-v<版本名>.apk，版本号取 version.json）
-- 轻聊-v3.1.2.apk　（当前版本；官方Bug反馈房间+反馈入口+官方标志+网盘图片预览+删皮肤字体切换）
+- 轻聊-v3.1.3.apk　（当前版本；举报计点+阶梯封禁+全站图标改文字符号）
+    平台：Android 原生客户端（Java，minSdk 21 / Android 5.0.2 起）
+    技术：纯 Java Activity + 代码绘制 UI（无 XML 布局、无 WebView、无第三方依赖）
+    体积：约 162 KB（165434 B）　签名：CN=QingLiao（与历史版本同一证书）
+    位置：本地工作副本 资料/游戏成果/轻聊/轻聊-v3.1.3.apk + C:/Users/Administrator/Downloads
+    构建：见 资料/源码/轻聊/android/README.md（JDK17 + Gradle 8.9，assembleRelease）
+    新增：举报计点与阶梯封禁 —— 被判定违规 +1 点 / 虚假举报 +2 点 / 成功举报 -1 点；
+          门槛 20/15/10/5 点，封禁 7/14/28/56 天；「我的」页显示点数与门槛、
+          「关于轻聊」可查规则表；登录被封禁直接提示剩余时间并挡住所有接口
+- 轻聊-v3.1.2.apk　（官方Bug反馈房间+反馈入口+官方标志+网盘图片预览+删皮肤字体切换）
     平台：Android 原生客户端（Java，minSdk 21 / Android 5.0.2 起）
     技术：纯 Java Activity + 代码绘制 UI（无 XML 布局、无 WebView、无第三方依赖）
     体积：约 160 KB

@@ -159,6 +159,9 @@ const { createReviews } = require('./src/reviews');
 const reviews = createReviews(db);
 const { createImageModeration } = require('./src/image-moderation');
 const imageModeration = createImageModeration(reviews);
+/* 举报计点 + 阶梯封禁（20/15/10/5 点 → 7/14/28/56 天） */
+const { createPenalty } = require('./src/penalty');
+const penalty = createPenalty(db);
 
 // 记录已通过密码校验的（token, roomId）
 const roomPassCache = new Map();
@@ -528,10 +531,41 @@ function applyPermKey(user, key) {
   return { granted: true, masterUntil: until, remainMs: perm.masterRemainMs(user) };
 }
 
+/** 剩余毫秒 → 「7 天 3 小时」这种口语文案 */
+function fmtBanRemain(ms) {
+  const v = Math.max(0, Number(ms) || 0);
+  const d = Math.floor(v / 86400000);
+  const h = Math.floor((v % 86400000) / 3600000);
+  const m = Math.floor((v % 3600000) / 60000);
+  if (d > 0) return d + ' 天' + (h > 0 ? ' ' + h + ' 小时' : '');
+  if (h > 0) return h + ' 小时' + (m > 0 ? ' ' + m + ' 分' : '');
+  return Math.max(1, m) + ' 分钟';
+}
+
+/** 封禁提示文案（登录接口与全局接口拦截共用） */
+function banMessage(user) {
+  const remain = fmtBanRemain(penalty.banRemainMs(user));
+  const n = Number(user && user.banCount) || 1;
+  return '账号已被封禁（第 ' + n + ' 次），剩余 ' + remain + '。' +
+    '封禁期间无法登录、发言或上传文件；可通过成功举报他人消减被举报点数。';
+}
+
 /** 登录 / 注册成功后的统一响应 */
 function authOk(res, user, opts) {
   const o = opts || {};
   if (perm.latchFounder(user)) db.put('users', user);
+  // 封禁中：不签发新会话，直接把封禁信息返回给登录页
+  penalty.ensure(user);
+  if (penalty.isBanned(user)) {
+    return json(res, 403, {
+      ok: false,
+      error: banMessage(user),
+      banned: true,
+      bannedUntil: user.bannedUntil,
+      banRemainMs: penalty.banRemainMs(user),
+      banCount: user.banCount || 0
+    });
+  }
   const sess = db.createSession(user.id);
   user.lastSeen = now();
   db.put('users', user);
@@ -699,7 +733,17 @@ route('POST', '/api/logout', async (req, res, ctx) => {
 });
 
 route('GET', '/api/me', async (req, res, ctx) => {
-  ok(res, { user: publicUser(ctx.user), storage: storageInfo(ctx.user) });
+  ok(res, {
+    user: publicUser(ctx.user),
+    storage: storageInfo(ctx.user),
+    // 举报点数 / 封禁状态：「我的」页与封禁提示页都读这一份
+    penalty: penalty.status(ctx.user)
+  });
+});
+
+/** 举报与封禁状态（封禁中也放行，供提示页显示剩余时间） */
+route('GET', '/api/penalty', async (req, res, ctx) => {
+  ok(res, { penalty: penalty.status(ctx.user) });
 });
 
 /* ---------------- 同时在线（仅标准版使用） ---------------- */
@@ -940,6 +984,20 @@ route('POST', '/api/feedback', async (req, res, ctx) => {
   if (title.length > 100) return fail(res, 400, '标题最长 100 字');
   if (!content) return fail(res, 400, '请填写内容');
   if (content.length > 2000) return fail(res, 400, '内容最长 2000 字');
+
+  /* 举报防滥用：不能举报自己，同一条内容不能重复举报 */
+  if (type === 'complaint') {
+    const refMsgId = String(b.refMessageId || '');
+    if (refMsgId) {
+      const m = db.getMessage(refMsgId);
+      if (m && m.senderId === ctx.user.id) return fail(res, 400, '不能举报自己发送的内容');
+      const dup = db.byIdx('feedback', 'k2', ctx.user.id).some((f) =>
+        f.type === 'complaint' && f.refMessageId === refMsgId && f.status === 'open');
+      if (dup) return fail(res, 409, '这条内容你已经举报过了，请等待官方处理');
+    }
+    if (b.refUserId && String(b.refUserId) === ctx.user.id) return fail(res, 400, '不能举报自己');
+  }
+
   const fb = db.put('feedback', {
     id: randomId('fb_'),
     type,
@@ -955,6 +1013,8 @@ route('POST', '/api/feedback', async (req, res, ctx) => {
     status: 'open',           // open | handled
     reply: null,
     decision: null,           // 仅举报：keep（留）/ remove（不留）
+    outcomeApplied: false,    // 计点只结算一次（处置接口与审查单接口都可能触发）
+    targetUserId: null,       // 被举报人：官方判「不留」时给他记 1 点
     handledAt: null,
     createdAt: now()
   });
@@ -964,17 +1024,30 @@ route('POST', '/api/feedback', async (req, res, ctx) => {
     const refMsgId = fb.refMessageId;
     let targetKind = 'message', targetId = refMsgId;
     let fileId = null;
+    let targetUserId = null;
     if (refMsgId) {
       const m = db.getMessage(refMsgId);
-      if (m && m.fileId) fileId = m.fileId;
+      if (m) {
+        if (m.fileId) fileId = m.fileId;
+        targetUserId = m.senderId || null;
+      }
     }
-    if (!targetId && b.refFileId) { targetKind = 'file'; targetId = b.refFileId; fileId = b.refFileId; }
+    if (!targetId && b.refFileId) {
+      targetKind = 'file'; targetId = b.refFileId; fileId = b.refFileId;
+      const f = db.getFile(b.refFileId);
+      if (f) targetUserId = f.ownerId || null;
+    }
+    if (!targetUserId && b.refUserId) targetUserId = String(b.refUserId);
+    fb.targetUserId = targetUserId || null;
+    db.put('feedback', fb);
+
     if (targetId) {
       const rv = reviews.createReportReview({
         targetKind, targetId, roomId: fb.refRoomId, reporterId: ctx.user.id,
         reason: fb.content, feedbackId: fb.id
       });
       if (fileId) rv.fileId = fileId;
+      if (targetUserId) rv.targetUserId = targetUserId;
       db.put('reviews', rv);
       fb.reviewId = rv.id;
       db.put('feedback', fb);
@@ -1001,7 +1074,18 @@ route('GET', '/api/feedback', async (req, res, ctx) => {
   if (!requireMaster(res, ctx.user)) return;
   const list = db.list('feedback').slice();
   list.sort((a, b) => (a.status === b.status ? b.createdAt - a.createdAt : (a.status === 'open' ? -1 : 1)));
-  ok(res, { feedback: list, pending: list.filter((f) => f.status === 'open').length });
+  // 举报带上被举报人与其当前点数，官方处置时一眼能看到这个人已经积了多少
+  const out = list.map((f) => {
+    if (f.type !== 'complaint' || !f.targetUserId) return f;
+    const tu = db.getUser(f.targetUserId);
+    if (!tu) return f;
+    return Object.assign({}, f, {
+      targetName: tu.nickname || tu.username,
+      targetPoints: Number(tu.reportPoints) || 0,
+      targetBanCount: Number(tu.banCount) || 0
+    });
+  });
+  ok(res, { feedback: out, pending: out.filter((f) => f.status === 'open').length });
 });
 
 /**
@@ -1021,6 +1105,22 @@ route('POST', '/api/feedback/:id/reply', async (req, res, ctx) => {
   db.put('feedback', fb);
   ok(res, { feedback: fb });
 });
+
+/**
+ * 举报计点结算（幂等，只结算一次）。
+ *   remove（不留）→ 被举报人 +1 点；举报人 -1 点（成功举报可消点）
+ *   keep（留）   → 举报人 +2 点（虚假举报 = 被举报两次）
+ * 两个入口都会调：反馈中心的「留 / 不留」与审查单的「保留 / 删除」。
+ */
+function settleComplaintOutcome(fb, decision) {
+  if (!fb || fb.type !== 'complaint' || fb.outcomeApplied) return null;
+  fb.outcomeApplied = true;
+  const target = fb.targetUserId ? db.getUser(fb.targetUserId) : null;
+  const reporter = fb.userId ? db.getUser(fb.userId) : null;
+  const out = penalty.settleReport(target, reporter, decision === 'remove' ? 'remove' : 'keep');
+  db.put('feedback', fb);
+  return out;
+}
 
 /**
  * 官方处置「举报」：只有两个决定 keep（留）/ remove（不留），可带回复文字。
@@ -1052,8 +1152,10 @@ route('POST', '/api/feedback/:id/decide', async (req, res, ctx) => {
   fb.reply = reply || (decision === 'keep' ? '核实后保留' : '核实后已删除');
   fb.status = 'handled';
   fb.handledAt = now();
+  // 计点结算：判「不留」给被举报人记一笔，判「留」给举报人记两笔（虚假举报）
+  const outcome = settleComplaintOutcome(fb, decision);
   db.put('feedback', fb);
-  ok(res, { feedback: fb, deletedMessage });
+  ok(res, { feedback: fb, deletedMessage, outcome });
 });
 
 /** 用户标记「已读」官方回复，清掉未读小红点 */
@@ -1108,18 +1210,24 @@ route('POST', '/api/reviews/:id/handle', async (req, res, ctx) => {
       }
     }
   }
-  // 同步关联反馈单
+  // 同步关联反馈单（举报走这里处置时也要计点，settleComplaintOutcome 内部幂等）
+  let outcome = null;
   if (rv.feedbackId) {
     const fb = db.get('feedback', rv.feedbackId);
-    if (fb && fb.status === 'open') {
-      fb.status = 'handled';
-      fb.decision = action === 'keep' ? 'keep' : 'remove';
-      fb.reply = b.reply || (action === 'keep' ? '核实后保留' : '核实后已删除');
-      fb.handledAt = now();
-      db.put('feedback', fb);
+    if (fb) {
+      if (fb.status === 'open') {
+        fb.status = 'handled';
+        fb.decision = action === 'keep' ? 'keep' : 'remove';
+        fb.reply = b.reply || (action === 'keep' ? '核实后保留' : '核实后已删除');
+        fb.handledAt = now();
+        db.put('feedback', fb);
+      }
+      if (fb.type === 'complaint') {
+        outcome = settleComplaintOutcome(fb, action === 'keep' ? 'keep' : 'remove');
+      }
     }
   }
-  ok(res, { review: reviews.summary(rv) });
+  ok(res, { review: reviews.summary(rv), outcome });
 });
 
 /* ---------------- 系统权限：管理接口 ---------------- */
@@ -2785,6 +2893,24 @@ const server = http.createServer(async (req, res) => {
       }
       const user = requireUser(req, url);
       if (hit.auth && !user) return fail(res, 401, '请先登录');
+      /*
+       * 封禁闸门：除了「看自己的封禁状态 / 退出登录 / 读版本」这三类，
+       * 其余接口一律 403 并带上 banned 标记，前端据此切到封禁提示页。
+       * 放在路由分发处统一拦截，新接口不必各自记得判一次。
+       */
+      if (user && penalty.isBanned(user)) {
+        const allow = ['/api/me', '/api/logout', '/api/penalty', '/api/version'];
+        if (allow.indexOf(pathname) === -1) {
+          return json(res, 403, {
+            ok: false,
+            error: banMessage(user),
+            banned: true,
+            bannedUntil: user.bannedUntil,
+            banRemainMs: penalty.banRemainMs(user),
+            banCount: user.banCount || 0
+          });
+        }
+      }
       await hit.handler(req, res, { params: hit.params, url, user });
     } catch (e) {
       if (!res.headersSent) fail(res, 500, e && e.message ? e.message : '服务器内部错误');

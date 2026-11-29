@@ -52,6 +52,14 @@ public class MainActivity extends Activity {
 
         api = new Api(store.base().length() > 0 ? store.base() : Api.DEFAULT_BASE);
         api.setToken(store.token());
+        // 账号被封禁：任何接口都可能触发，统一提示后退回登录页
+        Api.bannedListener = new Api.BannedListener() {
+            public void onBanned(final String message, final long remainMs, final int banCount) {
+                ui(new Runnable() {
+                    public void run() { showBanned(message); }
+                });
+            }
+        };
         if (!api.loggedIn()) {
             startActivity(new Intent(this, LoginActivity.class));
             finish();
@@ -239,6 +247,47 @@ public class MainActivity extends Activity {
 
     private int calcStamp() {
         return prefs.themeMode() * 31 + (prefs.manualDark() ? 7 : 0) + prefs.skinId().hashCode();
+    }
+
+    /* ---------------- 账号封禁 ---------------- */
+
+    private boolean banShown = false;
+
+    /** 整屏提示账号已被封禁，只能退出登录。多个请求同时撞到时只弹一次。 */
+    private void showBanned(String message) {
+        if (banShown || isFinishing()) return;
+        banShown = true;
+        LinearLayout body = Ui.col(this);
+        body.addView(Ui.bold(this, "▲ 账号已被封禁", 16, Ui.danger));
+        body.addView(Ui.gap(this, 8));
+        TextView m = Ui.text(this, message == null ? "账号已被封禁" : message, 13, Ui.fg2);
+        m.setLineSpacing(0, 1.4f);
+        body.addView(m);
+        body.addView(Ui.gap(this, 10));
+        TextView note = Ui.text(this,
+                "封禁期间无法登录、发言、上传文件或使用网盘，到期自动解封。\n" +
+                "被判定违规 1 次记 1 点，虚假举报记 2 点；成功举报他人可以消减点数。",
+                11.5f, Ui.fg3);
+        note.setLineSpacing(0, 1.5f);
+        body.addView(note);
+        Dlg.base(this, "账号已被封禁", body, "退出登录", new Dlg.OnOk() {
+            public void run() { forceLogout(); }
+        }, null);
+    }
+
+    private void forceLogout() {
+        runBg(new Runnable() {
+            public void run() {
+                try { api.logout(); } catch (Exception ignored) { }
+                store.setToken("");
+                ui(new Runnable() {
+                    public void run() {
+                        startActivity(new Intent(MainActivity.this, LoginActivity.class));
+                        finish();
+                    }
+                });
+            }
+        });
     }
 
     @Override

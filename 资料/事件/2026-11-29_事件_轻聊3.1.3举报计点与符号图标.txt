@@ -1,0 +1,49 @@
+2026-11-29 轻聊 v3.1.3 事件总结
+================================
+
+需求：
+1. 原本是 emoji 的位置改成「文字符号」，不要改成文字（文字不好看）
+2. 举报机制完善：被举报记点，点数到门槛自动封禁，7/14/28 天逐次翻倍
+3. 门槛按被封次数递减（20/15/10/5），成功举报可消点，虚假举报 = 被举报两次
+4. 门槛值能在「我的 → 关于」里看到
+5. APK 同步更新，成品放进系统下载文件夹
+
+完成内容：
+1. 服务端（新增 src/penalty.js）：
+   - 计点：官方判「不留」→ 被举报人 +1、举报人 -1（最低 0）；判「留」→ 举报人 +2
+   - 门槛：thresholdOf(banCount) = 20 / 15 / 10 / 5（第 4 次及以后恒 5）
+   - 时长：banDaysOf(banCount) = 7 × 2^n，上限 4096 天（7/14/28/56…）
+   - 到点自动封禁：banCount+1、点数清零、写 lastBan；不踢会话（保留会话才能弹封禁页）
+   - 结算幂等：feedback.outcomeApplied 保证「反馈中心处置」与「审查单处置」两条路只记一次
+   - 全局闸门：封禁账号除 /api/me、/api/penalty、/api/logout、/api/version 外一律 403 + banned 标记
+   - authOk 封禁中直接拒绝登录（带剩余时间），四种登录方式共用同一出口
+   - /api/me 与 /api/penalty 下发 points/threshold/remainToBan/banCount/banned/banRemainMs/table
+   - 举报防滥用：不能举报自己、同一消息重复举报 409；举报单记录 targetUserId
+   - GET /api/feedback 给官方列表补 targetName / targetPoints / targetBanCount
+
+2. 网页端：
+   - 全站图标由「文字」改「文字符号」：☾ ☼ ✎ ◫ ⊕ ⌕ ❐ ★ ◈ ▦ ▶ ♫ ▤ ▩ ⌂ ✚ ▲ ◷ ≡ ❖ ✧
+     顺手修掉上一轮误替换留下的「搜索 搜索」「下载 下载」「新建 创建」「收到 收到」「外观 外观」「已 已」
+   - 我的页新增「▲ 举报与封禁」卡：点数/门槛进度条、再被判定几次封禁、已封次数、剩余时间
+   - 设置 → 关于 新增规则表（20/7天、15/14天、10/28天、5/56天起）+ 计点说明
+   - api() 拦到 banned 即刻切整屏封禁页（停心跳/轮询，只能退出登录）
+   - 官方反馈中心：举报卡显示被举报人当前点数与已封次数；处置后 toast 报「谁被封了几天」
+
+3. APK 端（android/）：
+   - Api.java：Penalty 模型 + penalty() + parsePenalty；unwrap 里 banned=true 时回调 BannedListener
+   - MainActivity：注册 BannedListener → 全屏弹「账号已被封禁」→ 退出登录
+   - MePage：load 时拉 /api/penalty；新增「▲ 举报与封禁」卡（点数/门槛/已封次数/剩余）
+   - MePage.showAbout：「关于」里加封禁门槛规则表
+   - 版本 3.1.3 / code 40；APK 165434 B，签名 CN=QingLiao（与历史版本同证书）
+
+4. 测试：
+   - 新增 test/penalty.js 40 条（公式、+1/-1/+2、消点、防滥用、20 点封 7 天、封禁拦截、门槛降档）
+   - 全量 local 套件 881 通过 / 0 失败（原 841 + 新增 40）
+
+踩坑记录：
+- 旧会话遗留的 server 进程占着 3311，run-suite 起不来却不报错，测试全打在旧代码上
+  （表现：/api/me 没有 penalty 字段）。用 netstat 查 PID 杀掉后重跑才正常。
+- test 输出必须写成「通过: N  失败: N」，run-suite 用这个正则汇总，写成「N 通过 / N 失败」会记成 0。
+
+发布：https://qingliao-chat-33476.app.workbuddy.host/?sharecode=T7ELJZOC5A （线上 3.1.3 / build 1ab28a03d6）
+产物：资料/游戏成果/轻聊/轻聊-v3.1.3.apk + C:/Users/Administrator/Downloads/轻聊-v3.1.3.apk
