@@ -40,9 +40,11 @@ public class DrivePage extends Page {
     private List<Api.ShareInfo> shares;
 
     private EditText searchBox;           // 重建时保留输入
+    private AvatarLoader thumbs;          // 网盘图片缩略预览加载器
 
     public DrivePage(MainActivity a) {
         super(a);
+        thumbs = new AvatarLoader(a.api(), 96);
     }
 
     @Override
@@ -383,6 +385,31 @@ public class DrivePage extends Page {
     }
 
     private View typeIcon(Api.DriveFile f) {
+        // 图片文件：列表里直接显示缩略预览（不打开也能看到图）
+        if ("image".equals(f.type) && f.thumbUrl != null && f.thumbUrl.length() > 0) {
+            final android.widget.FrameLayout holder = new android.widget.FrameLayout(act);
+            holder.setBackgroundDrawable(Ui.rect(0xFF3B7DD8, 4, 0, 0));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(38), Ui.dp(38));
+            holder.setLayoutParams(lp);
+            final Api.DriveFile ff = f;
+            thumbs.load(f.thumbUrl, new AvatarLoader.Callback() {
+                public void onLoaded(String p, final android.graphics.Bitmap bmp) {
+                    if (bmp == null) return;
+                    act.runOnUiThread(new Runnable() {
+                        public void run() {
+                            android.widget.ImageView iv = new android.widget.ImageView(act);
+                            iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                            iv.setImageBitmap(bmp);
+                            holder.removeAllViews();
+                            holder.addView(iv, new android.widget.FrameLayout.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT));
+                        }
+                    });
+                }
+            });
+            return holder;
+        }
         String label;
         int color;
         if ("image".equals(f.type)) { label = "图"; color = 0xFF3B7DD8; }

@@ -31,6 +31,10 @@ public class FeedbackActivity extends Activity {
     /** 从消息菜单举报进来时带的预填引用 */
     private String preTitle = "", preContent = "", preRefMsg = "", preRefRoom = "", preRefUser = "", preQuote = "";
 
+    /** 官方反馈中心筛选：pending / handled / all */
+    private String filter = "pending";
+    private List<Api.Feedback> allData;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -145,6 +149,38 @@ public class FeedbackActivity extends Activity {
 
     private void render(List<Api.Feedback> list) {
         box.removeAllViews();
+        allData = list;
+
+        // 官方：筛选栏（未处理 / 已处理 / 全部）
+        if (official()) {
+            LinearLayout bar = Ui.row(this);
+            bar.setPadding(Ui.dp(12), Ui.dp(8), Ui.dp(12), Ui.dp(2));
+            String[] keys = { "pending", "handled", "all" };
+            String[] names = { "未处理", "已处理", "全部" };
+            for (int i = 0; i < keys.length; i++) {
+                final String key = keys[i];
+                TextView tab = "pending".equals(filter) && i == 0 || "handled".equals(filter) && i == 1 || "all".equals(filter) && i == 2
+                        ? Ui.miniBtn(this, names[i]) : Ui.miniBtnGray(this, names[i]);
+                tab.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) { filter = key; render(allData); }
+                });
+                LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                if (i > 0) tp.leftMargin = Ui.dp(6);
+                bar.addView(tab, tp);
+            }
+            box.addView(bar);
+            // 按筛选过滤
+            if (!"all".equals(filter)) {
+                List<Api.Feedback> filtered = new java.util.ArrayList<Api.Feedback>();
+                for (Api.Feedback f : list) {
+                    boolean open = "open".equals(f.status);
+                    if ("pending".equals(filter) && open) filtered.add(f);
+                    if ("handled".equals(filter) && !open) filtered.add(f);
+                }
+                list = filtered;
+            }
+        }
 
         // 顶部提交按钮（官方不用提交）
         if (!official()) {

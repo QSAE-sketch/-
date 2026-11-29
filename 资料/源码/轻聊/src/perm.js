@@ -1,8 +1,8 @@
 'use strict';
 /**
- * 权限体系（最高权限）
+ * 权限体系（系统权限）
  *
- * 三条独立来源，任一命中即为「最高权限」：
+ * 三条独立来源，任一命中即为「系统权限」：
  *   1. 永久权限账号：账号名与昵称同时为「刘子墨」（命中后打上 founder 标记固化，
  *      之后改昵称也不会掉权限，避免手滑把永久权限改没了）。
  *   2. 权限密钥：登录 / 注册时输入，或登录后在「我的」页激活。
@@ -52,7 +52,7 @@ function isFounder(user) {
     String(user.nickname || '') === FOUNDER_NICKNAME;
 }
 
-/** 当前是否处于最高权限状态 */
+/** 当前是否处于系统权限状态 */
 function isMaster(user, ts) {
   if (!user) return false;
   if (isFounder(user)) return true;

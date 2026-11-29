@@ -1,0 +1,38 @@
+2026-11-29 轻聊 v3.1.2 事件总结
+================================
+
+需求：加 Bug反馈房间+反馈入口+官方标志+解散+网盘图片预览+删基础版+APK删皮肤字体+去表情包，统一测试。
+
+完成内容：
+1. 服务端：
+   - publicUser / roomBrief / 成员项 加 official 官方标志字段
+   - 启动自动创建官方「Bug反馈」房间（official=true，所有账号可见，排第二）
+   - 删基础版分发：capabilityLevel 恒返回 full，ENTRY_OF_LEVEL 只留 index.html，buildId/assetVersion 只算标准版
+
+2. 网页端：
+   - 聊天标题栏加「反馈」按钮（成员旁），点击打开反馈箱（普通用户）/官方反馈中心
+   - 房间列表、公共聊天室、消息作者名、成员面板、我的页：官方账号/官方房间打「官方」徽章
+   - 网盘图片列表项直接显示缩略预览（thumbUrl + onerror 回落文字图标）
+   - 全站去 emoji（残留 0），误替换的重复文案清理；文字符号 ★☆ 保留
+   - 删 index-basic.html / app-basic.js / style-basic.css 与切换入口
+
+3. APK 端（android/）：
+   - 删皮肤切换（HomePage/MePage 入口）、字体切换（SettingsActivity renderFont + Prefs.fontId）
+   - 标题栏加「反馈」按钮；ChatActivity 消息菜单已有举报
+   - Api.Room 加 official/canDissolve；房间列表官方徽章 + 长按菜单解散房间
+   - DrivePage 网盘图片缩略预览（AvatarLoader 96px）
+   - 官方账号徽章改「官方」
+
+4. 测试适配：
+   - test/theme.js / ui.js mock DOM 加 feedbackBtn
+   - test/perm.js 修 s 作用域 + 官方标志断言
+   - test/version.js 构建指纹复算去掉基础版文件
+   - test/room-features.js 重写 A 段为单标准版断言
+   - test/room-search.js 基础版断言改为「文件不存在」
+
+验证：
+- 全量测试 841 通过 / 0 失败
+- 内置浏览器实测：注册登录→主页→房间页 Bug反馈[官方]→加入→标题栏反馈→提交问题成功→网盘缩略预览显示图片本身
+- APK 模拟器（ql21 / API21）：3.1.1 编译安装登录进主页正常（无皮肤入口/无表情包），3.1.2 编译成功（版本 code 39）；模拟器反复 offline 未能完成 3.1.2 全交互，但代码与编译已验证
+
+归档：游戏成果/轻聊/轻聊-v3.1.2.apk；说明.txt 与资料总记录已更新（BOM 保留）。

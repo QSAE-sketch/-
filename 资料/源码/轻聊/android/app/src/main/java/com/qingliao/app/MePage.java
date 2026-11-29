@@ -62,10 +62,10 @@ public class MePage extends Page {
         nameRow.addView(Ui.bold(act, u.nickname.length() > 0 ? u.nickname : u.username, 16.5f, Ui.fg));
         if (u.founder) {
             nameRow.addView(Ui.gapW(act, 6));
-            nameRow.addView(Ui.badge(act, "站长"));
+            nameRow.addView(Ui.badge(act, "官方"));
         } else if (u.master) {
             nameRow.addView(Ui.gapW(act, 6));
-            nameRow.addView(Ui.badge(act, "最高权限"));
+            nameRow.addView(Ui.badge(act, "官方"));
         }
         left.addView(nameRow);
         left.addView(Ui.text(act, "@" + u.username, 12, Ui.fg3));
@@ -84,12 +84,6 @@ public class MePage extends Page {
         LinearLayout c2 = Ui.card(act);
         c2.setLayoutParams(Ui.cardLp());
         c2.setPadding(Ui.dp(4), Ui.dp(4), Ui.dp(4), Ui.dp(4));
-        entry(c2, "皮肤中心", "当前 " + Ui.skinName, new Runnable() {
-            public void run() {
-                act.startActivity(new Intent(act, SkinActivity.class));
-            }
-        }, true);
-        c2.addView(Ui.hline(act));
         entry(c2, "设置", "外观 · 特效 · 存储 · 下载", new Runnable() {
             public void run() {
                 act.startActivity(new Intent(act, SettingsActivity.class));
@@ -100,7 +94,7 @@ public class MePage extends Page {
             public void run() { askNickname(); }
         }, true);
         c2.addView(Ui.hline(act));
-        entry(c2, "最高权限", act.api().user.master || act.api().user.founder
+        entry(c2, "系统权限", act.api().user.master || act.api().user.founder
                 ? "已激活" : "输入密钥激活", new Runnable() {
             public void run() { askPerm(); }
         }, true);
@@ -207,7 +201,7 @@ public class MePage extends Page {
     }
 
     private void askPerm() {
-        Dlg.input(act, "最高权限", "输入权限密钥", "", new Dlg.OnText() {
+        Dlg.input(act, "系统权限", "输入权限密钥", "", new Dlg.OnText() {
             public void run(String key) {
                 final String k = key.trim();
                 if (k.length() == 0) return;
@@ -217,7 +211,7 @@ public class MePage extends Page {
                             act.api().activatePerm(k);
                             act.ui(new Runnable() {
                                 public void run() {
-                                    act.toast("已激活最高权限");
+                                    act.toast("已激活系统权限");
                                     load();
                                 }
                             });

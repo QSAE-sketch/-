@@ -5,7 +5,8 @@
     技术：C++ / Win32 + GDI 自绘 + GDI+ 图像，WinHTTP 联网，静态链接
     体积：约 666 KB（681472 B）
     位置：U 盘记忆库 资料/游戏成果/轻聊/轻聊.exe（离线副本）
-- 轻聊-v3.1.1.apk　（当前版本；命名规则：轻聊-v<版本名>.apk，版本号取 version.json）
+- 轻聊-v3.1.1.apk　（命名规则：轻聊-v<版本名>.apk，版本号取 version.json）
+- 轻聊-v3.1.2.apk　（当前版本；官方Bug反馈房间+反馈入口+官方标志+网盘图片预览+删皮肤字体切换）
     平台：Android 原生客户端（Java，minSdk 21 / Android 5.0.2 起）
     技术：纯 Java Activity + 代码绘制 UI（无 XML 布局、无 WebView、无第三方依赖）
     体积：约 160 KB

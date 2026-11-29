@@ -685,7 +685,7 @@ footer { color: var(--fg-3); }
   border-bottom: 1px solid var(--border-3);
 }
 
-/* ================= 最高权限 ================= */
+/* ================= 系统权限 ================= */
 
 /* 小尺寸文字按钮（修改昵称 / 激活密钥等） */
 .mini-btn {
@@ -696,94 +696,9 @@ footer { color: var(--fg-3); }
 .mini-btn:active { opacity: .72; }
 .mini-btn.danger { color: var(--danger); border-color: var(--danger); }
 
-/* 「我的」页里的最高权限区块 */
+/* 「我的」页里的系统权限区块 */
 .perm-box { padding: 11px 13px; }
 .perm-box .inp { margin-top: 8px; }
-.perm-gold { color: #a9821e; font-weight: var(--fw-bold); letter-spacing: .5px; }
-[data-theme="dark"] .perm-gold { color: #f2d885; }
-
-/*
- * 永久权限账号：名字用金色渐变「烫金」描边 + 缓慢流光。
- * 基础态是「金边框 + 实心金色字」，保证任何内核都能看清；
- * 只有支持 background-clip:text 的浏览器才升级成渐变烫金，避免出现「透明字」。
- */
-.who.founder-who {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: var(--r-xs);
-  border: 1px solid #d4af37;
-  font-weight: var(--fw-bold);
-  letter-spacing: .3px;
-  color: #8a6d1f;
-  box-shadow: 0 0 0 1px rgba(212, 175, 55, .16), 0 1px 7px rgba(212, 175, 55, .38),
-    inset 0 0 8px rgba(255, 215, 0, .16);
-}
-@supports ((background-clip: text) or (-webkit-background-clip: text)) {
-  .who.founder-who {
-    background-image: linear-gradient(100deg,
-      #8a6d1f 0%, #c9a227 26%, #fff8d8 46%, #e8c766 62%, #a9821e 100%);
-    background-size: 220% auto;
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    animation: founderShine 6s linear infinite;
-  }
-}
-@keyframes founderShine {
-  0% { background-position: 0% 50%; }
-  100% { background-position: 220% 50%; }
-}
-
-/*
- * 关闭特效（设置 → 外观 · 特效）。
- * 彻底去掉「最高权限账号」的所有金色装饰 —— 名字框、气泡烫金、头像金环
- * 全部退回普通样式，不是「停在静止的金色」，而是当这个人没有特效一样。
- * 用「覆盖到最朴素」的写法：所有金色规则都会被这里的规则压掉。
- */
-html[data-goldfx="off"] .who.founder-who {
-  padding: 0; border: 0; border-radius: 0;
-  background-image: none !important;
-  -webkit-text-fill-color: currentColor !important;
-  color: var(--fg-2) !important;
-  box-shadow: none !important;
-  font-weight: var(--fw-medium);
-  letter-spacing: normal;
-  animation: none !important;
-}
-html[data-goldfx="off"] .msg.founder .bub,
-html[data-goldfx="off"] [data-theme="dark"] .msg.founder .bub {
-  color: var(--bubble-fg) !important;
-  border-color: var(--border) !important;
-  background-image: none !important;
-  background: var(--bubble) !important;
-  box-shadow: none !important;
-  animation: none !important;
-}
-html[data-goldfx="off"] .msg.founder .bub::after { display: none !important; }
-html[data-goldfx="off"] .msg.founder .bub .who { color: var(--bubble-who) !important; }
-html[data-goldfx="off"] .msg.founder .bub .txt { color: var(--bubble-fg) !important; }
-html[data-goldfx="off"] .msg.founder .bub .meta,
-html[data-goldfx="off"] .msg.founder .bub .recalled { color: var(--bubble-meta) !important; }
-html[data-goldfx="off"] .msg.founder .bub .filecard .fn { color: var(--bubble-fg) !important; }
-html[data-goldfx="off"] .msg.founder .bub .filecard .fs { color: var(--bubble-meta) !important; }
-html[data-goldfx="off"] .msg.founder .bub .filecard .fi { filter: none !important; }
-html[data-goldfx="off"] .msg.founder .av {
-  box-shadow: none !important;
-}
-html[data-goldfx="off"] .msg.founder .av.gold-fill {
-  background-image: none !important;
-  animation: none !important;
-}
-
-/* 头像框：内亮 + 双层金环 + 外光晕，不改变头像本身的色块逻辑 */
-.msg.founder .av {
-  box-shadow:
-    inset 0 0 8px rgba(255, 226, 140, .45),
-    0 0 0 2px var(--surface-2),
-    0 0 0 3px #d4af37,
-    0 0 0 5px rgba(212, 175, 55, .20),
-    0 2px 9px rgba(212, 175, 55, .40);
-}
 
 /* ================= 自定义头像（「我的」页） ================= */
 
@@ -797,72 +712,6 @@ html[data-goldfx="off"] .msg.founder .av.gold-fill {
   margin-top: 5px; font-size: 11px; color: var(--fg-3);
   text-decoration: underline; cursor: pointer;
 }
-
-/* ================= 刘子墨（founder）消息：金色烫金流动 ================= */
-/*
- * 气泡整体走「金箔」质感：浅金渐变打底 + 斜向流光缓慢扫过，
- * 文字用深金棕色保证可读性；文件卡片同色系。
- * 动画只动 background-position，不触发重排，老内核也能流畅。
- */
-.msg.founder .bub {
-  color: #5c4310;
-  border: 1px solid #d9b64e;
-  background-image: linear-gradient(115deg,
-    #fdf3cf 0%, #f6e3a0 18%, #fffbe8 38%, #eed688 58%, #fbf0c4 78%, #e8c96c 100%);
-  background-size: 260% 100%;
-  animation: goldFlow 8s linear infinite;
-  box-shadow:
-    0 1px 8px rgba(212, 175, 55, .32),
-    inset 0 0 12px rgba(255, 236, 170, .45);
-}
-.msg.founder .bub .who { color: #8a6d1f; }
-.msg.founder .bub .txt { color: #5c4310; }
-.msg.founder .bub .meta { color: #a08030; }
-.msg.founder .bub .recalled { color: #a08030; }
-.msg.founder .bub .filecard .fn { color: #5c4310; }
-.msg.founder .bub .filecard .fs { color: #8f7428; }
-.msg.founder .bub .filecard .fi { filter: sepia(1) saturate(2.2) hue-rotate(-12deg); }
-
-/* 斜向流光：一条半透明高光带缓慢扫过气泡 */
-.msg.founder .bub::after {
-  content: '';
-  position: absolute; left: 0; top: 0; right: 0; bottom: 0;
-  border-radius: inherit;
-  background: linear-gradient(115deg,
-    transparent 30%, rgba(255, 255, 255, .55) 46%,
-    rgba(255, 250, 220, .25) 54%, transparent 68%);
-  background-size: 260% 100%;
-  animation: goldFlow 8s linear infinite;
-  pointer-events: none;
-}
-@keyframes goldFlow {
-  0% { background-position: 130% 50%; }
-  100% { background-position: -130% 50%; }
-}
-
-/*
- * 头像本体的金色渐变由 JS 以内联样式写入（无自定义头像时），
- * 这样铺了自定义头像图的头像不会被这里的渐变压掉。
- */
-.msg.founder .av.gold-fill {
-  animation: goldFlow 8s linear infinite;
-}
-
-/* 深色主题：金棕加深，保证对比度 */
-[data-theme="dark"] .msg.founder .bub {
-  color: #f5e6b8;
-  border-color: #a9821e;
-  background-image: linear-gradient(115deg,
-    #4a3c12 0%, #6b551c 18%, #8a6d22 38%, #5d4a16 58%, #7a6020 78%, #4a3c12 100%);
-  box-shadow:
-    0 1px 8px rgba(212, 175, 55, .22),
-    inset 0 0 12px rgba(255, 220, 130, .18);
-}
-[data-theme="dark"] .msg.founder .bub .txt { color: #f5e6b8; }
-[data-theme="dark"] .msg.founder .bub .who { color: #e8c766; }
-[data-theme="dark"] .msg.founder .bub .meta { color: #c9a94e; }
-[data-theme="dark"] .msg.founder .bub .filecard .fn { color: #f5e6b8; }
-[data-theme="dark"] .msg.founder .bub .filecard .fs { color: #c9a94e; }
 
 /* ================= 消息操作面板（底部浮出） ================= */
 
@@ -988,6 +837,8 @@ html[data-goldfx="off"] .msg.founder .av.gold-fill {
   background: var(--surface-3);
 }
 .dicon.t-image { background: rgba(56, 139, 253, .14); }
+/* 网盘图片缩略预览：列表里直接看到图，不打开 */
+.dicon.dthumb { object-fit: cover; background: var(--surface-3); border: 1px solid var(--border-2); }
 .dicon.t-video { background: rgba(163, 113, 247, .16); }
 .dicon.t-audio { background: rgba(219, 109, 40, .16); }
 .dicon.t-doc { background: rgba(63, 185, 80, .14); }
@@ -1114,5 +965,12 @@ html[data-theme="dark"] .skin-acts .skin-star.on {
 .fb-acts { display: flex; gap: 8px; margin-top: 8px; }
 .fb-acts .mini-btn { flex: 1; text-align: center; }
 .fb-acts .mini-btn.danger { color: var(--danger); border-color: var(--danger); }
+
+/* 官方反馈中心：全屏处理页 + 未处理/已处理筛选 */
+.off-bar { display: flex; gap: 6px; padding: 10px 12px 4px; }
+.off-tab { flex: 1; text-align: center; padding: 9px 4px; border-radius: var(--r-sm); font-size: 13px; color: var(--fg-2); background: var(--surface-4); border: 1px solid transparent; }
+.off-tab.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft-border); font-weight: var(--fw-semibold); }
+.off-card { margin: 10px 12px; }
+.off-card .off-note { margin-top: 8px; }
 html[data-theme="dark"] .fb-tag.ok { color: #4cd784; }
 html[data-theme="dark"] .fb-tag.warn { color: #f5a35c; }

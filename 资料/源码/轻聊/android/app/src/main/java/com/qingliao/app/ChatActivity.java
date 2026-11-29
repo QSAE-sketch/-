@@ -1,7 +1,5 @@
 package com.qingliao.app;
 
-import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -29,7 +27,7 @@ import java.util.List;
 /**
  * 聊天页（房间 / 私聊共用）。
  *
- * 原生绘制消息流：自己发的靠右、别人的靠左，站长的消息带金色（可在设置里关掉流光）。
+ * 原生绘制消息流：自己发的靠右、别人的靠左，系统权限账号无特殊视觉。
  * 每 2.5 秒增量拉一次（since=rev），只在新消息到来时重建列表。
  */
 public class ChatActivity extends Activity {
@@ -112,6 +110,15 @@ public class ChatActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.leftMargin = Ui.dp(2);
         top.addView(titleView, tlp);
+        TextView fb = Ui.iconBtn(this, "反馈");
+        fb.setTextColor(Ui.topbarFg);
+        fb.setTextSize(13);
+        fb.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new android.content.Intent(ChatActivity.this, FeedbackActivity.class));
+            }
+        });
+        top.addView(fb);
         TextView mem = Ui.iconBtn(this, "成员");
         mem.setTextColor(Ui.topbarFg);
         mem.setTextSize(13);
@@ -326,36 +333,20 @@ public class ChatActivity extends Activity {
             nameRow.setGravity(Gravity.LEFT);
             TextView nm = Ui.text(this, m.senderName, 11.5f, Ui.fg3);
             nameRow.addView(nm);
-            if (m.senderFounder && prefs.goldFx()) {
-                nameRow.addView(Ui.gapW(this, 5));
-                nameRow.addView(Ui.badge(this, "站长"));
-            }
             col.addView(nameRow);
             col.addView(Ui.gap(this, 3));
         }
 
         LinearLayout bubble = Ui.col(this);
         bubble.setPadding(Ui.dp(11), Ui.dp(8), Ui.dp(11), Ui.dp(8));
-        // 金色特效关闭时：最高权限账号的气泡恢复普通样式（与网页端语义一致）
-        boolean goldOn = prefs.goldFx();
-        if (m.senderFounder && goldOn) {
-            bubble.setBackgroundDrawable(Ui.gradient(0xFFC8A030, 0xFFF1DA8C, 6));
-            ObjectAnimator a = ObjectAnimator.ofFloat(bubble, "alpha", 0.90f, 1f);
-            a.setDuration(1400);
-            a.setRepeatCount(ValueAnimator.INFINITE);
-            a.setRepeatMode(ValueAnimator.REVERSE);
-            a.start();
-        } else {
-            bubble.setBackgroundDrawable(Ui.rect(m.mine ? Ui.bubbleMe : Ui.bubbleOther, 6,
-                    Ui.dark ? Ui.border : Ui.border, 1));
-        }
-
-        int textColor = (m.senderFounder && goldOn) ? 0xFF241A00
-                : (m.mine ? Ui.bubbleMeFg : Ui.bubbleOtherFg);
+        // 系统权限账号无特殊视觉，普通气泡样式
+        bubble.setBackgroundDrawable(Ui.rect(m.mine ? Ui.bubbleMe : Ui.bubbleOther, 6,
+                Ui.dark ? Ui.border : Ui.border, 1));
+        int textColor = m.mine ? Ui.bubbleMeFg : Ui.bubbleOtherFg;
 
         if (m.recalled) {
             TextView t = Ui.text(this, "该消息已撤回", 13,
-                    (m.senderFounder && goldOn) ? 0xFF4A3A00 : Ui.fg3);
+                    Ui.fg3);
             t.setTypeface(Typeface.DEFAULT, Typeface.ITALIC);
             bubble.addView(t);
         } else if (m.hasFile && m.file != null) {
@@ -371,8 +362,7 @@ public class ChatActivity extends Activity {
             bubble.addView(t);
         }
 
-        int metaColor = (m.senderFounder && goldOn) ? 0xFF5B4700
-                : (m.mine ? Ui.mix(Ui.bubbleMeFg, Ui.bubbleMe, 0.42f) : Ui.fg3);
+        int metaColor = m.mine ? Ui.mix(Ui.bubbleMeFg, Ui.bubbleMe, 0.42f) : Ui.fg3;
         TextView meta = Ui.text(this, time(m.createdAt), 10, metaColor);
         meta.setGravity(Gravity.RIGHT);
         meta.setPadding(0, Ui.dp(3), 0, 0);
@@ -616,7 +606,7 @@ public class ChatActivity extends Activity {
                                 nr.addView(Ui.text(ChatActivity.this, m.displayName, 14, Ui.fg));
                                 if (m.founder) {
                                     nr.addView(Ui.gapW(ChatActivity.this, 5));
-                                    nr.addView(Ui.badge(ChatActivity.this, "站长"));
+                                    nr.addView(Ui.badge(ChatActivity.this, "官方"));
                                 }
                                 left.addView(nr);
                                 left.addView(Ui.text(ChatActivity.this,

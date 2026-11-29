@@ -16,12 +16,12 @@
     return n + ' B';
   }
   function iconOf(type) {
-    if (type === 'image') return '🖼';
-    if (type === 'video') return '🎬';
-    if (type === 'audio') return '🎵';
-    if (type === 'doc') return '📄';
-    if (type === 'archive') return '📦';
-    return '📎';
+    if (type === 'image') return '图片';
+    if (type === 'video') return '视频';
+    if (type === 'audio') return '音频';
+    if (type === 'doc') return '文档';
+    if (type === 'archive') return '包';
+    return '附件';
   }
   /* 线上发布平台校验 sharecode：同源 API 请求也要带上，否则被判「链接不完整」 */
   function withShare(path) {
@@ -60,7 +60,7 @@
       // 需要提取码：后端未通过校验但仍返回 200 + passed:false / needCode:true
       if (j.ok && j.needCode && !j.passed) {
         state.needCode = true;
-        $('icon').textContent = '🔒';
+        $('icon').textContent = '加密';
         $('name').textContent = j.fileName || '受保护的文件';
         $('sub').textContent = '这是一个需要提取码的分享';
         $('codeBox').className = 'share-code';

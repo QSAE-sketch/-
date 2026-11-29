@@ -8,7 +8,7 @@ import android.os.Build;
 import java.util.Calendar;
 
 /**
- * 本机偏好：主题模式、金色流光、皮肤、下载位置。
+ * 本机偏好：主题模式、皮肤、下载位置。
  *
  * 只存本机（和网页版一致：换设备不跟随），不改服务端数据。
  */
@@ -17,10 +17,8 @@ public class Prefs {
     private static final String P = "ql_native_prefs";
     private static final String K_THEME_MODE = "themeMode";   // 0 跟随系统 / 1 按时间 / 2 手动
     private static final String K_THEME_DARK = "themeDark";   // 手动模式下的选择
-    private static final String K_GOLD_FX = "goldFx";         // 消息金色流光
     private static final String K_SKIN = "skinId";            // 皮肤 id，空=原版
     private static final String K_SKIN_STARS = "skinStars";   // 星标皮肤 id（逗号分隔），打开列表置顶
-    private static final String K_FONT = "fontId";            // 界面字体 id，空=系统默认
     private static final String K_SKIN_CSS = "skinCss_";      // 皮肤 CSS 缓存
     private static final String K_DOWNLOAD_PUBLIC = "dlPublic";
     private static final String K_TIME_START = "timeDarkStart";
@@ -42,11 +40,7 @@ public class Prefs {
     public boolean manualDark() { return sp.getBoolean(K_THEME_DARK, true); }
     public void setManualDark(boolean v) { sp.edit().putBoolean(K_THEME_DARK, v).apply(); }
 
-    public boolean goldFx() { return sp.getBoolean(K_GOLD_FX, true); }
-    public void setGoldFx(boolean v) { sp.edit().putBoolean(K_GOLD_FX, v).apply(); }
 
-    public String fontId() { return sp.getString(K_FONT, ""); }
-    public void setFontId(String id) { sp.edit().putString(K_FONT, id == null ? "" : id).apply(); }
 
     public String skinId() { return sp.getString(K_SKIN, ""); }
     public void setSkinId(String id) { sp.edit().putString(K_SKIN, id == null ? "" : id).apply(); }
@@ -117,7 +111,6 @@ public class Prefs {
     /** 把当前皮肤配色套进 Ui；返回是否成功 */
     public boolean applySkinColors() {
         boolean darkNow = darkNow();
-        Ui.setFont(fontId());   // 界面字体：每个 Activity 初始化时都同步一次
         Ui.palette(darkNow);
         String id = skinId();
         if (id.length() == 0) {

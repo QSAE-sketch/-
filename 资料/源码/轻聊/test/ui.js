@@ -123,7 +123,7 @@ function mk(id, tag) {
 ['auth', 'main', 'chat', 'view', 'msgs', 'modal', 'modalTitle', 'modalBody', 'modalOk',
  'modalCancel', 'toast', 'au', 'ap', 'an', 'ab', 'aerr', 'tbTitle', 'tbUser', 'upBar',
  'upText', 'upFill', 'upCancel', 'fileInput', 'msgInput', 'sendBtn', 'fileBtn',
- 'backBtn', 'memberBtn', 'chatTitle', 'logout', 'joinBtn',
+ 'backBtn', 'feedbackBtn', 'memberBtn', 'chatTitle', 'logout', 'joinBtn',
  // 消息操作面板（点消息后底部浮出）
  'actSheet', 'actBox', 'actMask',
  'selBar', 'selCount', 'selAll', 'selDelete', 'selPurge', 'selCancel', 'composer',

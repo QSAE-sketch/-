@@ -13,7 +13,6 @@
   var SKIN_KEY = 'll_skin';               // 当前皮肤 id（'' = 默认原版）
   var SKINSTAR_KEY = 'll_skin_stars';     // 星标皮肤 id 列表（JSON 数组），打开皮肤列表时置顶
   var FONT_KEY = 'll_font';               // 界面字体 id（'' = 系统默认）
-  var GOLDFX_KEY = 'll_goldfx';           // 金色流光特效开关：'off' = 关闭动画
   // 可选字体：id / 显示名 / 字体栈（中文优先，英文 fallback）
   var FONTS = [
     { id: '', name: '系统默认', stack: '' },
@@ -24,7 +23,7 @@
     { id: 'mono', name: '等宽 · 极客', stack: '"SF Mono", "Consolas", "Courier New", monospace' }
   ];
   var KEEP_LOCAL_KEYS = ['ll_token', HIDDEN_REV_KEY, SEEN_REV_KEY, SETTINGS_KEY,
-    THEME_MODE_KEY, THEME_PREF_KEY, THEME_TIME_KEY, SKIN_KEY, SKINSTAR_KEY, FONT_KEY, GOLDFX_KEY];
+    THEME_MODE_KEY, THEME_PREF_KEY, THEME_TIME_KEY, SKIN_KEY, SKINSTAR_KEY, FONT_KEY];
 
   /** 任意值转非负整数（数字展示用；与基础版 num 同义） */
   function num(v) {
@@ -399,20 +398,6 @@
     } catch (e) { }
   }
 
-  /**
-   * 「消息金色流光」开关（本机偏好）。
-   * 最高权限账号发的消息默认带金色流动动画，长时间看很晃眼；
-   * 关掉后颜色照旧是金色，只是不再有流光扫过 —— 只影响本机显示。
-   */
-  function goldFxOn() {
-    try { return localStorage.getItem(GOLDFX_KEY) !== 'off'; } catch (e) { return true; }
-  }
-  function applyGoldFx() {
-    try {
-      document.documentElement.setAttribute('data-goldfx', goldFxOn() ? 'on' : 'off');
-    } catch (e) { }
-  }
-
   /** 应用皮肤；传空串恢复默认原版 */
   function skinApply(id) {
     S.skin = id || '';
@@ -477,13 +462,13 @@
     var h = '<div class="skin-intro">给界面换一套外观。点「预览」看效果，点「使用」立即切换；' +
       '做自己的皮肤只要一份 CSS 文件，上传即可（也支持 ZIP 完整包）。</div>' +
       '<div class="skin-search"><input type="text" id="skinSearch" class="inp" ' +
-      'placeholder="🔍 搜索皮肤名 / 风格 / 关键词" autocomplete="off"></div>' +
+      'placeholder="搜索 搜索皮肤名 / 风格 / 关键词" autocomplete="off"></div>' +
       '<div class="r-sub" id="skinCount" style="padding:6px 2px"></div>' +
       '<div class="skin-list" id="skinList">加载中…</div>' +
       '<div class="skin-tools">' +
-      '<label class="mini-btn" for="skinUpload">📦 上传皮肤（CSS / ZIP）</label>' +
+      '<label class="mini-btn" for="skinUpload">上传皮肤（CSS / ZIP）</label>' +
       '<input type="file" id="skinUpload" accept=".css,.zip,text/css,application/zip" style="display:none">' +
-      '<div class="mini-btn" id="skinHelp">📖 制作规范</div></div>' +
+      '<div class="mini-btn" id="skinHelp">规范 制作规范</div></div>' +
       '<div class="r-sub" id="skinUploadTip" style="padding:8px 2px 0"></div>';
     openModal('皮肤中心', h, null, '关闭');
     renderSkinList();
@@ -552,7 +537,7 @@
         '<div class="skin-acts">' +
         '<span class="mini-btn skin-star' + (S.skinStars[s.id] ? ' on' : '') + '" data-skin-star="' + esc(s.id) + '" ' +
         'title="' + (S.skinStars[s.id] ? '取消星标' : '加星标，下次置顶') + '">' +
-        (S.skinStars[s.id] ? '★ 已星标' : '☆ 星标') + '</span>' +
+        (S.skinStars[s.id] ? '已星标' : '星标') + '</span>' +
         (active ? '' : '<span class="mini-btn" data-skin-use="' + esc(s.id) + '">使用</span>') +
         '<span class="mini-btn" data-skin-preview="' + esc(s.id) + '">预览</span>' +
         (s.mine && !s.builtin
@@ -692,7 +677,7 @@
       '<p><b>要打包图片/字体</b> 才需要 ZIP：根目录放 <code>skin.css</code>，' +
       '可选 <code>manifest.json</code>（不写会自动生成）、预览图和 images/ 目录。ZIP ≤ 3MB。</p>' +
       '<p class="dim">上传后默认只有自己能用，可以在皮肤列表里点「设公开」分享给大家，也能随时删除。</p>' +
-      '<p><a class="btn small" href="/skins/example-skin.css" download="示例皮肤.css">⬇ 下载最简单的 CSS 示例</a>' +
+      '<p><a class="btn small" href="/skins/example-skin.css" download="示例皮肤.css">下载 下载最简单的 CSS 示例</a>' +
       '　<a class="btn small" href="/skins/example-skin.zip" download="示例皮肤包.zip">下载完整 ZIP 示例</a></p>' +
       '</div>';
     openModal('皮肤制作规范', h, null, '知道了');
@@ -803,7 +788,7 @@
   function themeSyncUI() {
     var btn = $('themeBtn');
     if (btn) {
-      btn.textContent = (Theme.current === 'dark') ? '🌙' : '☀️';
+      btn.textContent = (Theme.current === 'dark') ? '夜' : '日';
       btn.title = '主题：' + themeLabel();
     }
     if (themeSettingsPanel) themeRenderPanel(themeSettingsPanel);
@@ -1173,7 +1158,7 @@
         setTimeout(function () { toast(data.perm.error + '（不影响登录）', 4000); }, 600);
       }
       if (data.perm && data.perm.granted) {
-        setTimeout(function () { toast('最高权限已激活，30 分钟内有效', 4000); }, 600);
+        setTimeout(function () { toast('系统权限已激活，30 分钟内有效', 4000); }, 600);
       }
       afterLogin(data);
     });
@@ -1219,7 +1204,6 @@
       skinApply(S.skin);
       if (S.view === 'public') renderPublic();
     });
-    applyGoldFx();
     switchView(S.view);
     // 深链进房：房间列表加载后自动打开
     if (S.deepRoom) {
@@ -1307,7 +1291,7 @@
   function announcementHtml() {
     var a = (S.version && S.version.announcement) || {};
     if (!a.enabled || !(a.content || a.title)) return '';
-    var h = '<div class="card"><div class="card-h">📢 ' +
+    var h = '<div class="card"><div class="card-h">公告 ' +
       (a.title ? esc(a.title) : '官方公告') + '</div>' +
       '<div style="padding:11px 13px;font-size:13px;color:var(--fg-2);line-height:1.7;white-space:pre-wrap">' +
       esc(a.content) + '</div></div>';
@@ -1324,25 +1308,26 @@
     else {
       h += '<div class="card">' +
         '<div class="row" data-open="' + pub.id + '">' +
-        '<div class="r-main"><div class="r-title">🌍 ' + esc(pub.name) +
+        '<div class="r-main"><div class="r-title"> ' + esc(pub.name) +
+        (pub.official ? '<span class="badge ok">官方</span>' : '') +
         '<span class="badge">全员可发言</span>' +
         '<span class="badge">' + num(S.onlineCount) + ' 人同时在线</span></div>' +
         '<div class="r-sub">' + pub.memberCount + ' 人已加入 · 所有登录用户均可发送文字/图片/视频/文件</div></div>' +
         '<span style="color:var(--fg-3)">›</span></div></div>';
       h += announcementHtml();
-      h += '<div class="card"><div class="card-h">💡 提示</div>' +
+      h += '<div class="card"><div class="card-h">提示</div>' +
         '<div style="padding:11px 13px;font-size:13px;color:var(--fg-2);line-height:1.7">' +
         '公共聊天室对所有登录用户开放，无需加入即可发言。<br>' +
         '单文件上限 200MB，支持分片上传与断点续传。<br>' +
         '消息发送后 2 分钟内可撤回；删除仅对自己隐藏；直接删除可随时彻底清除。</div></div>';
     }
     /* 皮肤中心：标准版专属，换整站外观 */
-    h += '<div class="card"><div class="card-h">🎨 皮肤</div>' +
+    h += '<div class="card"><div class="card-h">外观</div>' +
       '<div class="act" data-skin-open>' +
       '皮肤中心' + (S.skin ? ' · 当前「' + esc((skinFind(S.skin) || {}).name || S.skin) + '」' : ' · 当前原版') +
       '</div></div>';
 
-    h += '<div class="card"><div class="card-h">🚪 其他入口</div>' +
+    h += '<div class="card"><div class="card-h">其他入口</div>' +
       '<div class="act" data-go="rooms">进入「我的房间」→ 创建或加入自定义房间</div>' +
       '<div class="act" data-go="friends">进入「好友」→ 添加好友并发起私聊</div></div>';
     $('view').innerHTML = h;
@@ -1355,7 +1340,7 @@
 
   function renderRooms() {
     var h = '<div class="card"><div class="card-h">操作</div>' +
-      '<div class="act" id="createRoom">➕ 创建自定义房间（上限 5 个）</div></div>';
+      '<div class="act" id="createRoom">新建 创建自定义房间（上限 5 个）</div></div>';
     // 搜索房间（按名称）：结果卡片结尾带「进去看看 / 加入该房间」
     h += '<div class="card"><div class="card-h">搜索房间</div>' +
       '<div class="srch-bar">' +
@@ -1375,7 +1360,8 @@
       for (var j = 0; j < mine.length; j++) {
         var r = mine[j];
         h += '<div class="row" data-open="' + r.id + '"><div class="r-main">' +
-          '<div class="r-title">🏠 ' + esc(r.name) +
+          '<div class="r-title"> ' + esc(r.name) +
+          (r.official ? '<span class="badge ok">官方</span>' : '') +
           (r.hasPassword ? '<span class="badge warn">密码</span>' : '<span class="badge gray">免密</span>') +
           (r.role ? '<span class="badge">' + esc(r.roleName) + '</span>' : '') +
           (r.dissolved ? '<span class="badge warn">已解散</span>' : '') + '</div>' +
@@ -1390,7 +1376,8 @@
     else {
       for (var m = 0; m < others.length; m++) {
         var o = others[m];
-        h += '<div class="row"><div class="r-main"><div class="r-title">🏠 ' + esc(o.name) +
+        h += '<div class="row"><div class="r-main"><div class="r-title"> ' + esc(o.name) +
+          (o.official ? '<span class="badge ok">官方</span>' : '') +
           (o.hasPassword ? '<span class="badge warn">密码</span>' : '<span class="badge gray">免密</span>') + '</div>' +
           '<div class="r-sub">' + o.memberCount + ' 人</div></div>' +
           '<button class="btn small primary" data-join="' + o.id + '">加入</button></div>';
@@ -1446,7 +1433,7 @@
       var r = d.results[i];
       h += '<div class="srch-item">' +
         '<div class="r-main">' +
-        '<div class="r-title">🏠 ' + hlKeyword(r.name, d.kw) +
+        '<div class="r-title"> ' + hlKeyword(r.name, d.kw) +
         (r.hasPassword ? '<span class="badge warn">密码</span>' : '<span class="badge gray">免密</span>') +
         (r.joined ? '<span class="badge">已加入</span>' : '') + '</div>' +
         '<div class="r-sub">' + r.memberCount + ' 人' +
@@ -1589,7 +1576,7 @@
       box.appendChild(el('div', 'card-h', '对方已同意'));
       for (var i = 0; i < S.recentAccepted.length; i++) {
         var a = S.recentAccepted[i];
-        box.appendChild(el('div', 'r-sub', '✓ ' + (a.nickname || a.username) + ' 已同意你的请求 · ' + fmtAgo(a.acceptedAt)));
+        box.appendChild(el('div', 'r-sub', '已 ' + (a.nickname || a.username) + ' 已同意你的请求 · ' + fmtAgo(a.acceptedAt)));
       }
     }
     box.appendChild(el('div', 'card-h', '等待对方同意（' + S.outgoing.length + '）'));
@@ -1622,12 +1609,12 @@
     var inRow = $('openIncoming'), outRow = $('openOutgoing');
     if (inRow) {
       inRow.innerHTML = '<span class="req-dot' + (newIn ? ' on' : '') + '"></span>' +
-        '📥 收到的好友申请 <span class="num">' + S.incoming.length + '</span>' +
+        '收到 收到的好友申请 <span class="num">' + S.incoming.length + '</span>' +
         (newIn ? '<span class="badge warn">新 ' + newIn + '</span>' : '');
     }
     if (outRow) {
       outRow.innerHTML = '<span class="req-dot' + (newAcc ? ' on' : '') + '"></span>' +
-        '📤 我发出的请求 <span class="num">' + S.outgoing.length + '</span>' +
+        '发出 我发出的请求 <span class="num">' + S.outgoing.length + '</span>' +
         (newAcc ? '<span class="badge warn">新 ' + newAcc + '</span>' : '');
     }
   }
@@ -1639,7 +1626,7 @@
     // ---- 操作 ----
     var c0 = el('div', 'card');
     c0.appendChild(el('div', 'card-h', '操作'));
-    var act = el('div', 'act', '🔍 搜索用户并添加好友');
+    var act = el('div', 'act', '搜索 搜索用户并添加好友');
     act.id = 'searchUser';
     act.onclick = searchUser;
     c0.appendChild(act);
@@ -1661,7 +1648,7 @@
     var inRow = el('div', 'act req-entry');
     inRow.id = 'openIncoming';
     inRow.innerHTML = '<span class="req-dot' + (newIn ? ' on' : '') + '"></span>' +
-      '📥 收到的好友申请 <span class="num">' + S.incoming.length + '</span>' +
+      '收到 收到的好友申请 <span class="num">' + S.incoming.length + '</span>' +
       (newIn ? '<span class="badge warn">新 ' + newIn + '</span>' : '');
     inRow.onclick = showIncoming;
     c1.appendChild(inRow);
@@ -1669,7 +1656,7 @@
     var outRow = el('div', 'act req-entry');
     outRow.id = 'openOutgoing';
     outRow.innerHTML = '<span class="req-dot' + (newAcc ? ' on' : '') + '"></span>' +
-      '📤 我发出的请求 <span class="num">' + S.outgoing.length + '</span>' +
+      '发出 我发出的请求 <span class="num">' + S.outgoing.length + '</span>' +
       (newAcc ? '<span class="badge warn">新 ' + newAcc + '</span>' : '');
     outRow.onclick = showOutgoing;
     c1.appendChild(outRow);
@@ -1745,23 +1732,24 @@
     }
     var h = '<div class="card"><div class="card-h">账号信息</div>' +
       '<div class="row me-av-row"><div class="me-av" id="myAvatar"></div>' +
-      '<div class="r-main"><div class="r-title">' + esc(S.user.nickname) + '</div>' +
+      '<div class="r-main"><div class="r-title">' + esc(S.user.nickname) +
+      (S.user.official ? '<span class="badge ok">官方</span>' : '') + '</div>' +
       '<div class="r-sub">账号：' + esc(S.user.username) + '（不可修改）</div></div>' +
       '<div class="r-right"><div class="mini-btn" id="editNick">修改昵称</div>' +
       '<div class="mini-btn" id="changeAvatar" style="margin-top:6px">更换头像</div></div></div></div>';
 
-    /* 最高权限：永久权限账号只展示状态；其他人可在此输入密钥激活 / 续期 30 分钟窗口 */
-    h += '<div class="card"><div class="card-h">最高权限</div>';
+    /* 系统权限：永久权限账号只展示状态；其他人可在此输入密钥激活 / 续期 30 分钟窗口 */
+    h += '<div class="card"><div class="card-h">系统权限</div>';
     if (S.user.founder) {
       h += '<div class="row"><div class="r-main">' +
-        '<div class="r-title perm-gold">✦ 永久最高权限</div>' +
+        '<div class="r-title">永久系统权限</div>' +
         '<div class="r-sub">可解散公共大厅、删除任意内容、注销指定用户</div>' +
         '</div></div>';
     } else {
       h += '<div class="perm-box">' +
         '<div class="r-sub">' + (S.user.master
           ? '已激活 · 剩余 ' + permRemainText() + '（重新输入可续期）'
-          : '输入权限密钥后开启 30 分钟最高权限') + '</div>' +
+          : '输入权限密钥后开启 30 分钟系统权限') + '</div>' +
         '<input id="permKeyInput" class="inp" type="text" placeholder="权限密钥" autocomplete="off">' +
         '<div class="mini-btn" id="permActivate">激活 / 续期</div>' +
         '</div>';
@@ -1789,14 +1777,14 @@
       '· 单文件上限 200MB，分片上传 + 断点续传<br>' +
       '· 删除 = 仅对自己隐藏；撤回 = 发送者 2 分钟内，彻底移除<br>' +
       '· 直接删除 = 无时间限制，服务器端彻底清除，所有设备同步消失</div></div>';
-    h += '<div class="card"><div class="act" id="viewChangelog">📜 历史更新记录 · 查看每个版本新增与修复</div></div>';
+    h += '<div class="card"><div class="act" id="viewChangelog">历史更新记录 · 查看每个版本新增与修复</div></div>';
     h += '<div class="card"><div class="card-h">开发者联系方式</div>' +
       '<div class="r-sub" style="padding:11px 13px;white-space:normal">' +
       '反馈问题或建议请发邮件给开发者：<br>' +
       '<a href="mailto:' + esc(S.contact || (S.version && S.version.contact) || 'ngkz5993@agent.qq.com') + '">' +
       esc(S.contact || (S.version && S.version.contact) || 'ngkz5993@agent.qq.com') + '</a></div></div>';
-    h += '<div class="card"><div class="act" data-go="settings">⚙️ 设置 · 缓存 / 聊天记录 / 下载路径</div></div>';
-    h += '<div class="card"><div class="act" id="openAppearance">🎨 外观 · 当前主题：' + themeLabel() + '</div></div>';
+    h += '<div class="card"><div class="act" data-go="settings"> 设置 · 缓存 / 聊天记录 / 下载路径</div></div>';
+    h += '<div class="card"><div class="act" id="openAppearance">外观 外观 · 当前主题：' + themeLabel() + '</div></div>';
     h += '<div class="card"><div class="act danger" id="logout">退出登录</div></div>';
     h += '<div class="card"><div class="act danger" id="deleteAccount">注销账号（不可恢复）</div></div>';
     $('view').innerHTML = h;
@@ -1830,7 +1818,7 @@
     bind('deleteAccount', doDeleteAccount);
   }
 
-  /** 最高权限剩余时间文案（分钟 + 秒） */
+  /** 系统权限剩余时间文案（分钟 + 秒） */
   function permRemainText() {
     var ms = Number(S.user && S.user.masterRemainMs) || 0;
     if (S.user && S.user.founder) return '永久';
@@ -1841,7 +1829,7 @@
     return (m > 0 ? m + ' 分 ' : '') + s + ' 秒';
   }
 
-  /** 在「我的」页输入权限密钥：激活或续期 30 分钟最高权限 */
+  /** 在「我的」页输入权限密钥：激活或续期 30 分钟系统权限 */
   function doActivatePerm() {
     var inp = $('permKeyInput');
     var key = inp ? String(inp.value || '').trim() : '';
@@ -1851,7 +1839,7 @@
       S.user = d.user;
       renderMe();
       refreshUserBar();
-      toast('最高权限已激活，30 分钟内有效', 3500);
+      toast('系统权限已激活，30 分钟内有效', 3500);
     });
   }
 
@@ -1987,6 +1975,7 @@
   }
 
   bind('setBackBtn', closeSettings);
+  bind('offBackBtn', closeOfficial);
   function renderSettings() {
     var h = '';
     h += '<div class="card"><div class="card-h">外观 · 主题</div>' +
@@ -2006,30 +1995,6 @@
       '<div class="font-opts">' + fontBtns + '</div>' +
       '<div class="set-note">选择后全站立即生效并保存在本机。系统字体跟随设备；' +
       '若系统未安装所选字体，会自动退回同类字体显示。</div></div>';
-
-    h += '<div class="card"><div class="card-h">外观 · 特效</div>' +
-      '<div class="row"><div class="r-main"><div class="r-title">最高权限账号金色特效</div>' +
-      '<div class="r-sub">关闭后彻底去掉全部金色装饰，名字与气泡恢复普通样式</div></div>' +
-      '<button class="btn small ' + (goldFxOn() ? 'primary' : 'ghost') + '" id="btnGoldFx">' +
-      (goldFxOn() ? '已开启' : '已关闭') + '</button></div>' +
-      '<div class="set-note">只影响本机显示，不改变任何人发出的消息内容；看久了晃眼可以随时关掉。</div></div>';
-
-    h += '<div class="card"><div class="card-h">存储</div>' +
-      '<div class="row"><div class="r-main"><div class="r-title">清除缓存</div>' +
-      '<div class="r-sub" id="cacheInfo">正在统计缓存占用…</div></div>' +
-      '<button class="btn small primary" id="btnClearCache">清除</button></div>' +
-      '<div class="row"><div class="r-main"><div class="r-title">清除聊天记录</div>' +
-      '<div class="r-sub">仅清除本机缓存与显示，服务器端数据保留不变</div></div>' +
-      '<button class="btn small danger" id="btnClearChat">清除</button></div>' +
-      '<div class="set-note">「清除聊天记录」只作用于本机：清掉本机缓存的聊天数据，并让这些记录在本机不再显示。' +
-      '服务器端数据不会被删除，其它设备 / 其它用户仍能看到这些记录。</div></div>';
-
-    h += '<div class="card"><div class="card-h">下载</div>' +
-      '<div class="row"><div class="r-main"><div class="r-title">下载保存位置</div>' +
-      '<div class="r-sub set-path" id="saveDirInfo">读取中…</div></div>' +
-      '<button class="btn small primary" id="btnPickDir">更改</button></div>' +
-      '<div class="set-note">默认保存到系统「下载」文件夹。若所选目录因系统版本或权限限制无法写入，' +
-      '会自动降级保存到应用私有目录，并在提示中说明实际保存位置。</div></div>';
 
     h += '<div class="card"><div class="card-h">反馈与举报</div>' +
       '<div class="act" id="openFeedback">' +
@@ -2067,12 +2032,6 @@
     bind('btnClearChat', doClearChatAsk);
     bind('btnPickDir', doPickSaveDir);
     bind('openFeedback', openFeedbackBox);
-    bind('btnGoldFx', function () {
-      try { localStorage.setItem(GOLDFX_KEY, goldFxOn() ? 'off' : 'on'); } catch (e) { }
-      applyGoldFx();
-      toast(goldFxOn() ? '金色特效已开启' : '金色特效已全部关闭');
-      renderSettings();
-    });
     refreshCacheInfo();
     refreshSaveDirInfo();
     loadVersionInfo();
@@ -2197,7 +2156,7 @@
 
   function doClearChatAsk() {
     openModal('清除本机聊天记录',
-      '<div class="set-warn">⚠️ 此操作仅影响本地数据</div>' +
+      '<div class="set-warn">注意 此操作仅影响本地数据</div>' +
       '<div style="margin-top:8px">将清除<b>本机</b>缓存的聊天记录，并让这些记录<b>在本机不再显示</b>。</div>' +
       '<div style="margin-top:6px;color:var(--fg-2);font-size:13px">' +
       '服务器端数据<b>不会被删除</b> —— 其它设备、其它用户仍能看到这些记录。</div>',
@@ -2613,12 +2572,6 @@
       av.style.backgroundPosition = 'center';
     } else {
       av.textContent = (m.senderName || '?').charAt(0);
-      if (m.senderFounder) {
-        // 刘子墨：头像本体也走金色烫金渐变（有自定义头像则保留图片）
-        av.className = 'av gold-fill';
-        av.style.backgroundImage = 'linear-gradient(135deg, #f2d888, #d4af37, #fff0c0, #c19a2e)';
-        av.style.backgroundSize = '260% 100%';
-      }
     }
     av.title = '查看资料';
     // 点头像 → 打开对方资料页（可发起好友申请）
@@ -2633,8 +2586,15 @@
     bub.className = 'bub';
 
     var who = document.createElement('div');
-    who.className = 'who' + (m.senderFounder ? ' founder-who' : '');
+    who.className = 'who';
     who.textContent = m.senderName + (m.mine ? ' (我)' : '');
+    if (m.senderFounder) {
+      var offTag = document.createElement('span');
+      offTag.className = 'badge ok';
+      offTag.textContent = '官方';
+      offTag.style.marginLeft = '5px';
+      who.appendChild(offTag);
+    }
     bub.appendChild(who);
 
     if (m.recalled) {
@@ -2690,7 +2650,7 @@
   function confirmPurge(m) {
     var isFile = m.kind === 'file';
     openModal('直接删除这条消息',
-      '<div class="set-warn">⚠️ 此操作不可恢复</div>' +
+      '<div class="set-warn">注意 此操作不可恢复</div>' +
       '<div style="margin-top:8px">将从服务器端<b>彻底删除</b>这条消息，' +
       '<b>所有设备、所有用户</b>的界面上都会立即消失。</div>' +
       (isFile
@@ -2810,7 +2770,7 @@
    * 不引入任何外部代码。三类：问题 bug / 建议 idea / 举报 complaint。
    */
 
-  /** 当前账号是否官方（最高权限）：founder 固化标记 或 30 分钟权限窗口 */
+  /** 当前账号是否官方（系统权限）：founder 固化标记 或 30 分钟权限窗口 */
   function isOfficial() {
     var u = S.user;
     if (!u) return false;
@@ -2941,92 +2901,113 @@
   }
 
   /** 官方反馈中心：举报「留 / 不留」+ 回复；反馈 / 建议文字回复 */
+  var offFilter = 'pending';   // pending | handled | all（本机记忆）
+  var offData = [];
+
   function openOfficialCenter() {
-    var box = el('div', 'fb-list');
-    box.style.cssText = 'max-height:60vh;overflow:auto;';
-    box.appendChild(el('div', 'empty', '加载中…'));
+    $('main').className = 'screen hide';
+    $('chat').className = 'screen hide chat-screen';
+    $('settings').className = 'screen hide';
+    var s = $('official');
+    if (s) s.className = 'screen';
+    loadOfficial();
+  }
 
-    function render(list) {
-      box.innerHTML = '';
-      var pending = list.filter(function (f) { return f.status === 'open'; });
-      box.appendChild(el('div', 'fb-meta', '待处理 ' + pending.length + ' 条 / 共 ' + list.length + ' 条'));
-      if (!list.length) { box.appendChild(el('div', 'empty', '暂时没有任何反馈或举报。')); return; }
+  function closeOfficial() {
+    var s = $('official');
+    if (s) s.className = 'screen hide';
+    $('main').className = 'screen';
+    renderView();
+  }
 
-      for (var i = 0; i < list.length; i++) {
-        (function (f) {
-          var card = el('div', 'fb-card');
-          var head = el('div', 'fb-head');
-          head.appendChild(el('span', 'fb-title', f.title || '未命名'));
-          head.appendChild(el('span', 'fb-tag ' + FB_CLS[f.type], FB_LABEL[f.type] || f.type));
-          head.appendChild(el('span', 'fb-tag ' + (f.status === 'handled' ? 'ok' : 'warn'),
-            f.status === 'handled' ? '已处理' : '待处理'));
-          card.appendChild(head);
-          card.appendChild(el('div', 'fb-meta', (f.userName || f.userId || '') + ' · ' + fmtTime(f.createdAt)));
-          if (f.refQuote) card.appendChild(el('div', 'fb-quote', '被举报内容：' + f.refQuote));
-          card.appendChild(el('div', 'fb-body', f.content || ''));
-          if (f.reply) {
-            var rep = el('div', 'fb-reply');
-            rep.appendChild(el('div', 'fb-reply-label', '我的回复' + (f.decision ? '（' + (f.decision === 'keep' ? '留' : '不留') + '）' : '')));
-            rep.appendChild(el('div', 'fb-reply-text', f.reply));
-            card.appendChild(rep);
+  function renderOfficial() {
+    var box = $('offView');
+    if (!box) return;
+    var pending = offData.filter(function (f) { return f.status === 'open'; });
+    var handled = offData.filter(function (f) { return f.status === 'handled'; });
+    var shown = offFilter === 'pending' ? pending : offFilter === 'handled' ? handled : offData;
+
+    var h = '<div class="off-bar">' +
+      '<span class="off-tab' + (offFilter === 'pending' ? ' on' : '') + '" data-off="pending">未处理 ' + pending.length + '</span>' +
+      '<span class="off-tab' + (offFilter === 'handled' ? ' on' : '') + '" data-off="handled">已处理 ' + handled.length + '</span>' +
+      '<span class="off-tab' + (offFilter === 'all' ? ' on' : '') + '" data-off="all">全部 ' + offData.length + '</span>' +
+      '</div>';
+
+    if (!shown.length) {
+      h += '<div class="empty">' + (offFilter === 'pending' ? '没有待处理事项。' : '暂无记录。') + '</div>';
+    } else {
+      for (var i = 0; i < shown.length; i++) {
+        var f = shown[i];
+        h += '<div class="card off-card" data-fid="' + esc(f.id) + '">' +
+          '<div class="fb-head">' +
+          '<span class="fb-title">' + esc(f.title || '未命名') + '</span>' +
+          '<span class="fb-tag ' + (FB_CLS[f.type] || 'gray') + '">' + esc(FB_LABEL[f.type] || f.type) + '</span>' +
+          '<span class="fb-tag ' + (f.status === 'handled' ? 'ok' : 'warn') + '">' +
+          (f.status === 'handled' ? '已处理' : '待处理') + '</span></div>' +
+          '<div class="fb-meta">' + esc(f.userName || f.userId || '') + ' · ' + fmtTime(f.createdAt) + '</div>' +
+          (f.refQuote ? '<div class="fb-quote">被举报内容：' + esc(f.refQuote) + '</div>' : '') +
+          '<div class="fb-body">' + esc(f.content || '') + '</div>' +
+          (f.reply ? '<div class="fb-reply"><div class="fb-reply-label">我的回复' +
+            (f.decision ? '（' + (f.decision === 'keep' ? '留' : '不留') + '）' : '') + '</div>' +
+            '<div class="fb-reply-text">' + esc(f.reply) + '</div></div>' : '');
+        if (f.status === 'open') {
+          h += '<textarea class="ask-field off-note" rows="2" placeholder="' +
+            (f.type === 'complaint' ? '处理说明（可选）' : '输入回复内容…') + '"></textarea>' +
+            '<div class="fb-acts">';
+          if (f.type === 'complaint') {
+            h += '<span class="mini-btn off-act" data-act="keep">留</span>' +
+              '<span class="mini-btn danger off-act" data-act="remove">不留</span>';
+          } else {
+            h += '<span class="mini-btn off-act" data-act="reply">回复</span>';
           }
-
-          if (f.status === 'open') {
-            var ta = document.createElement('textarea');
-            ta.className = 'ask-field';
-            ta.rows = 2;
-            ta.style.cssText = 'margin-top:8px;resize:vertical';
-            ta.placeholder = f.type === 'complaint' ? '处理说明（可选）' : '输入回复内容…';
-            card.appendChild(ta);
-
-            if (f.type === 'complaint') {
-              // 举报：只有「留」「不留」两个选项
-              var row = el('div', 'fb-acts');
-              var keep = el('span', 'mini-btn', '留');
-              keep.onclick = function () { decide(f.id, 'keep', ta.value); };
-              var remove = el('span', 'mini-btn danger', '不留');
-              remove.onclick = function () { decide(f.id, 'remove', ta.value); };
-              row.appendChild(keep); row.appendChild(remove);
-              card.appendChild(row);
-            } else {
-              // 反馈 / 建议：输入文字回复
-              var row2 = el('div', 'fb-acts');
-              var repBtn = el('span', 'mini-btn', '回复');
-              repBtn.onclick = function () { replyFb(f.id, ta.value); };
-              row2.appendChild(repBtn);
-              card.appendChild(row2);
-            }
-          }
-          box.appendChild(card);
-        })(list[i]);
+          h += '</div>';
+        }
+        h += '</div>';
       }
     }
+    box.innerHTML = h;
 
-    function replyFb(id, text) {
-      text = String(text || '').trim();
-      if (!text) { toast('请填写回复内容'); return; }
-      api('POST', '/api/feedback/' + id + '/reply', { reply: text }, function (err) {
-        if (err) { toast(err.message || '回复失败', 3500); return; }
-        toast('已回复'); load();
-      });
+    var tabs = box.querySelectorAll('[data-off]');
+    for (var t = 0; t < tabs.length; t++) {
+      tabs[t].onclick = function () {
+        offFilter = this.getAttribute('data-off');
+        renderOfficial();
+      };
     }
-    function decide(id, decision, text) {
-      api('POST', '/api/feedback/' + id + '/decide', { decision: decision, reply: text || '' }, function (err) {
-        if (err) { toast(err.message || '处置失败', 3500); return; }
-        toast(decision === 'keep' ? '已保留' : '已删除并通知举报人');
-        load();
-      });
+    var acts = box.querySelectorAll('.off-act');
+    for (var a = 0; a < acts.length; a++) {
+      acts[a].onclick = function () {
+        var card = this.parentNode.parentNode;
+        var id = card.getAttribute('data-fid');
+        var note = card.querySelector('.off-note');
+        var text = note ? note.value : '';
+        var act = this.getAttribute('data-act');
+        if (act === 'reply') {
+          text = String(text || '').trim();
+          if (!text) { toast('请填写回复内容'); return; }
+          api('POST', '/api/feedback/' + id + '/reply', { reply: text }, function (err) {
+            if (err) { toast(err.message || '回复失败', 3500); return; }
+            toast('已回复'); loadOfficial();
+          });
+        } else {
+          api('POST', '/api/feedback/' + id + '/decide', { decision: act, reply: text || '' }, function (err) {
+            if (err) { toast(err.message || '处置失败', 3500); return; }
+            toast(act === 'keep' ? '已保留' : '已删除并通知举报人');
+            loadOfficial();
+          });
+        }
+      };
     }
-    function load() {
-      api('GET', '/api/feedback', null, function (err, d) {
-        box.innerHTML = '';
-        if (err) { box.appendChild(el('div', 'empty', err.message || '加载失败')); return; }
-        render((d && d.feedback) || []);
-      });
-    }
+  }
 
-    load();
-    openModal('官方反馈中心', box, null, '关闭');
+  function loadOfficial() {
+    var box = $('offView');
+    if (box) box.innerHTML = '<div class="empty">加载中…</div>';
+    api('GET', '/api/feedback', null, function (err, d) {
+      if (err) { if (box) box.innerHTML = '<div class="empty">' + esc(err.message || '加载失败') + '</div>'; return; }
+      offData = (d && d.feedback) || [];
+      renderOfficial();
+    });
   }
 
   /* ---------------- 多选模式 ---------------- */
@@ -3142,7 +3123,7 @@
     var ids = selIds();
     if (!ids.length) { toast('请先选择消息'); return; }
     openModal('直接删除选中的消息',
-      '<div class="set-warn">⚠️ 此操作不可恢复</div>' +
+      '<div class="set-warn">注意 此操作不可恢复</div>' +
       '<div style="margin-top:8px">将从服务器端<b>彻底删除</b>选中的 <b>' + ids.length +
       '</b> 条消息，<b>所有设备、所有用户</b>的界面上都会立即消失。</div>' +
       '<div style="margin-top:6px;color:var(--fg-2);font-size:13px">' +
@@ -3240,7 +3221,7 @@
     fc.className = 'filecard';
     var ic = document.createElement('span');
     ic.className = 'fi';
-    ic.textContent = '📄';
+    ic.textContent = '文档';
     fc.appendChild(ic);
     var info = document.createElement('div');
     var a = document.createElement('a');
@@ -3495,6 +3476,7 @@
 
   /* ---------------- 群管理：成员面板 ---------------- */
 
+  $('feedbackBtn').onclick = function () { openFeedbackBox(); };
   $('memberBtn').onclick = openMembers;
 
   /* ---------------- 多选模式：底部操作栏 ---------------- */
@@ -3552,6 +3534,12 @@
         // 显示「该房间内的专属昵称」，未设置时服务端已回退为全局昵称
         nameTxt.textContent = m.displayName || m.nickname;
         nm.appendChild(nameTxt);
+        if (m.official) {
+          var offBadge = document.createElement('span');
+          offBadge.className = 'badge ok';
+          offBadge.textContent = '官方';
+          nm.appendChild(offBadge);
+        }
         var roleTag = document.createElement('span');
         roleTag.className = 'role r' + rk;
         roleTag.textContent = m.roleName;
@@ -3616,24 +3604,24 @@
       if (list.insertBefore) list.insertBefore(selfCard, list.firstChild);
       else list.appendChild(selfCard);
 
-      /* 解散：群主可解散自己的群；最高权限可解散任意群与公共大厅（公共大厅默认封死） */
+      /* 解散：群主可解散自己的群；系统权限可解散任意群与公共大厅（公共大厅默认封死） */
       if (data.canDissolve) {
         var dis = document.createElement('div');
         dis.className = 'act danger';
         dis.id = 'dissolveRoom';
         dis.textContent = data.publicHall
-          ? '解散公共大厅（仅最高权限，不可恢复）'
+          ? '解散公共大厅（仅系统权限，不可恢复）'
           : '解散本群聊（不可恢复）';
         dis.onclick = doDissolveRoom;
         list.appendChild(dis);
       }
 
-      /* 最高权限：一键清空本房间全部消息（房间保留，系统通知一并清掉） */
+      /* 系统权限：一键清空本房间全部消息（房间保留，系统通知一并清掉） */
       if (data.master && !data.dissolved) {
         var clr = document.createElement('div');
         clr.className = 'act danger';
         clr.id = 'clearRoomMsgs';
-        clr.textContent = '清空本房间全部消息（最高权限）';
+        clr.textContent = '清空本房间全部消息（系统权限）';
         clr.onclick = doClearRoomMessages;
         list.appendChild(clr);
       }
@@ -3806,7 +3794,7 @@
     }, '解散');
   }
 
-  /** 最高权限：清空本房间全部消息（房间本身保留，不产生解散通知） */
+  /** 系统权限：清空本房间全部消息（房间本身保留，不产生解散通知） */
   function doClearRoomMessages() {
     if (!S.room) return;
     var roomId = S.room.id;
@@ -3926,7 +3914,7 @@
       S.profileFrom = fromChat ? 'chat' : 'main';
       $('faTitle').textContent = data.self ? '我的资料' : '用户资料';
       $('main').className = 'screen hide';
-      // ⚠️ 必须同时隐藏聊天页：main / chat / friendAdd 是文档流里上下排布的 .screen，
+      // 注意 必须同时隐藏聊天页：main / chat / friendAdd 是文档流里上下排布的 .screen，
       // 只藏 main 的话资料页会被顶到屏幕外看不见 —— 表现为「点了头像没反应」。
       if (chat) chat.className = 'screen hide chat-screen';
       $('friendAdd').className = 'screen';
@@ -3959,7 +3947,7 @@
     loadFriends();
   }
 
-  /** 最高权限：注销指定用户（两步确认，账号名需手动输入以防误点） */
+  /** 系统权限：注销指定用户（两步确认，账号名需手动输入以防误点） */
   function doAdminDeleteUser(u) {
     if (!u) return;
     var name = u.nickname || u.username;
@@ -4007,10 +3995,10 @@
       return;
     }
 
-    /* 最高权限：注销指定用户（标准版专属入口，低配版无此界面） */
+    /* 系统权限：注销指定用户（标准版专属入口，低配版无此界面） */
     if (S.user && S.user.master) {
       var adminCard = el('div', 'card');
-      adminCard.appendChild(el('div', 'card-h', '最高权限操作'));
+      adminCard.appendChild(el('div', 'card-h', '系统权限操作'));
       adminCard.appendChild(el('div', 'req-hint',
         '可直接注销该用户：其创建的房间、发布的全部消息、上传的文件与好友关系会一并彻底清除，不可恢复。'));
       var admDel = el('button', 'btn danger full', '注销该用户');
@@ -4150,8 +4138,8 @@
   ];
 
   var DRIVE_ICON = {
-    image: '🖼', video: '🎬', audio: '🎵',
-    doc: '📄', archive: '🗜', other: '📦'
+    image: '图片', video: '视频', audio: '音频',
+    doc: '文档', archive: '压缩', other: '包'
   };
 
   function D() {
@@ -4319,7 +4307,7 @@
       h += '<button class="chip' + (d.folder === null ? ' on' : '') + '" data-dfolder="__all__">全部目录</button>';
       h += '<button class="chip' + (d.folder === '' ? ' on' : '') + '" data-dfolder="__root__">根目录</button>';
       for (var j = 0; j < (d.folders || []).length; j++) {
-        h += '<button class="chip' + (d.folder === d.folders[j] ? ' on' : '') + '" data-dfolder="' + esc(d.folders[j]) + '">📁 ' + esc(d.folders[j]) + '</button>';
+        h += '<button class="chip' + (d.folder === d.folders[j] ? ' on' : '') + '" data-dfolder="' + esc(d.folders[j]) + '">目录 ' + esc(d.folders[j]) + '</button>';
       }
       h += '<button class="chip d-newfolder" id="dNewFolder">＋ 新建目录</button>';
       if (d.folder) h += '<button class="chip d-delfolder" id="dDelFolder">删除「' + esc(d.folder) + '」</button>';
@@ -4362,7 +4350,7 @@
   }
 
   function driveRowHtml(it, mode) {
-    var icon = DRIVE_ICON[it.type] || '📦';
+    var icon = DRIVE_ICON[it.type] || '包';
     var sub = [];
     if (mode === 'trash') {
       sub.push('剩余 ' + (it.remainDays || 0) + ' 天');
@@ -4376,7 +4364,7 @@
       sub.push(it.sizeText || '');
       sub.push(it.typeLabel || '');
       if (it.fromChat && it.roomName) sub.push('来自 ' + it.roomName);
-      if (it.folder) sub.push('📁 ' + it.folder);
+      if (it.folder) sub.push('目录 ' + it.folder);
       sub.push(fmtTimeShort(it.createdAt));
     }
     var right = '';
@@ -4385,8 +4373,14 @@
       right = '<button class="mini-btn" data-dquick="shares">复制</button>' +
         '<button class="mini-btn danger" data-dquick="off">下线</button>';
     }
+    // 网盘图片：列表里直接显示缩略预览（不打开也能看到图），加载失败回落文字图标
+    var thumb = (it.type === 'image' && it.thumbUrl)
+      ? '<img class="dicon dthumb" src="' + esc(it.thumbUrl) + '" alt="" loading="lazy" ' +
+        'onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\'">' +
+        '<div class="dicon t-image" style="display:none">' + icon + '</div>'
+      : '<div class="dicon t-' + esc(it.type || 'other') + '">' + icon + '</div>';
     return '<div class="drow" data-fid="' + esc(it.fileId || it.shareId) + '" data-mode="' + mode + '">' +
-      '<div class="dicon t-' + esc(it.type || 'other') + '">' + icon + '</div>' +
+      thumb +
       '<div class="dmain"><div class="dname">' + esc(it.name || '(未命名)') + '</div>' +
       '<div class="dsub">' + esc(sub.filter(Boolean).join(' · ')) + '</div></div>' +
       right +
@@ -4525,12 +4519,12 @@
     } else if (it.type === 'audio') {
       body += '<audio style="width:100%" src="' + esc(it.rawUrl) + '" controls></audio>';
     } else {
-      body += '<div class="d-detail-icon ' + 't-' + esc(it.type) + '">' + (DRIVE_ICON[it.type] || '📦') + '</div>';
+      body += '<div class="d-detail-icon ' + 't-' + esc(it.type) + '">' + (DRIVE_ICON[it.type] || '包') + '</div>';
     }
     body += '<div class="d-detail-name">' + esc(it.name) + '</div>';
     body += '<div class="d-detail-sub">' + esc(it.sizeText) + ' · ' + esc(it.typeLabel) +
       (it.fromChat && it.roomName ? ' · 来自 ' + esc(it.roomName) : '') +
-      (it.folder ? ' · 📁 ' + esc(it.folder) : '') + '</div>';
+      (it.folder ? ' · 目录 ' + esc(it.folder) : '') + '</div>';
     if (it.md5) body += '<div class="d-detail-md5">MD5：' + esc(it.md5) + '</div>';
     if (it.share) {
       body += '<div class="d-detail-share">已分享：' + (it.share.encrypted ? '提取码 ' + esc(it.share.code) : '公开') +
@@ -4610,9 +4604,9 @@
     var folders = d.folders || [];
     var h = '<div class="d-form">' +
       '<label class="d-label">选择目录</label><div class="d-move-list">' +
-      '<button class="d-move-item' + (!it.folder ? ' on' : '') + '" data-mv="">🏠 根目录</button>';
+      '<button class="d-move-item' + (!it.folder ? ' on' : '') + '" data-mv=""> 根目录</button>';
     for (var i = 0; i < folders.length; i++) {
-      h += '<button class="d-move-item' + (it.folder === folders[i] ? ' on' : '') + '" data-mv="' + esc(folders[i]) + '">📁 ' + esc(folders[i]) + '</button>';
+      h += '<button class="d-move-item' + (it.folder === folders[i] ? ' on' : '') + '" data-mv="' + esc(folders[i]) + '">目录 ' + esc(folders[i]) + '</button>';
     }
     h += '</div>' +
       '<label class="d-label">或新建目录并移入</label>' +

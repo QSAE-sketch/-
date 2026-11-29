@@ -187,7 +187,7 @@ public class Api {
     public static class Room {
         public String id = "", kind = "", name = "", role = "", roleName = "";
         public int memberCount;
-        public boolean joined, hasPassword, dissolved, muted;
+        public boolean joined, hasPassword, dissolved, muted, official, canDissolve;
         public long createdAt;
         public String ownerName = "";
     }
@@ -208,7 +208,7 @@ public class Api {
     public static class Member {
         public String userId = "", username = "", nickname = "", displayName = "";
         public String role = "", roleName = "", avatar = "", avatarColor = "", initial = "";
-        public boolean founder;
+        public boolean founder, official;
     }
 
     /** 成员面板返回的整体信息 */
@@ -272,6 +272,8 @@ public class Api {
         r.hasPassword = o.optBoolean("hasPassword", false);
         r.dissolved = o.optBoolean("dissolved", false);
         r.muted = o.optBoolean("muted", false);
+        r.official = o.optBoolean("official", false);
+        r.canDissolve = o.optBoolean("canDissolve", false);
         r.createdAt = o.optLong("createdAt", 0);
         r.ownerName = o.optString("ownerName", "");
         return r;
@@ -413,7 +415,7 @@ public class Api {
         if (u != null) user = parseUser(u);
     }
 
-    /** 激活 / 续期最高权限 */
+    /** 激活 / 续期系统权限 */
     public boolean activatePerm(String key) throws ApiException {
         try {
             JSONObject req = new JSONObject();
@@ -764,6 +766,7 @@ public class Api {
                 m.avatarColor = o.optString("avatarColor", "");
                 m.initial = o.optString("initial", "");
                 m.founder = o.optBoolean("founder", false);
+                m.official = o.optBoolean("official", false);
                 p.members.add(m);
             }
         }

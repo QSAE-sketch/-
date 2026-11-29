@@ -87,83 +87,34 @@ async function uploadFile(token, roomId, payload, opts) {
 
 (async () => {
   /* ---------------- A. 两档分发（标准版 / 基础版，低配版已删） ---------------- */
-  console.log('\n【A】两档分发（老设备默认基础版，可手动切换）');
+  console.log('\n【A】单标准版：所有设备一律发标准版，基础版已删除');
 
   let r;
   const UAS = {
     redmi: 'Mozilla/5.0 (Linux; Android 5.1; Redmi Note 2) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/39.0.0.0 Mobile Safari/537.36',
-    modern: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-    ancient: 'Mozilla/5.0 (Linux; Android 4.4.2; HM NOTE 1LTE) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/33.0.0.0 Mobile Safari/537.36'
+    modern: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
   };
-  // 老设备 → 基础版
-  for (const label of ['redmi', 'ancient']) {
+  for (const label of ['redmi', 'modern']) {
     r = await req('GET', '/', null, null, { headers: { 'User-Agent': UAS[label] } });
-    check(label + ' → 基础版', r.status === 200 &&
-      r.text.indexOf('data-ll-cap="basic"') >= 0 && r.text.indexOf('app-basic.js') >= 0, r.status);
-    check(label + ' 页面有切换到标准版入口', r.text.indexOf('lite=0') >= 0);
+    check(label + ' → 标准版', r.status === 200 && r.text.indexOf('src="/app.js?v=') >= 0, r.status);
+    check(label + ' 页面不含基础版入口', r.text.indexOf('app-basic.js') < 0 && r.text.indexOf('lite=2') < 0);
   }
-  // 现代设备 → 标准版
-  r = await req('GET', '/', null, null, { headers: { 'User-Agent': UAS.modern } });
-  check('现代浏览器 → 标准版', r.status === 200 && r.text.indexOf('src="/app.js?v=') >= 0, r.status);
-  check('标准版页面有切换到基础版入口', r.text.indexOf('lite=2') >= 0);
-
-  // 手动切换：?lite=2 基础 / ?lite=0 标准（任意设备都尊重）
+  // 旧切换参数一律忽略，仍发标准版
   r = await req('GET', '/?lite=2', null, null, { headers: { 'User-Agent': UAS.modern } });
-  check('?lite=2 强制基础版并写 cookie', r.text.indexOf('data-ll-cap="basic"') >= 0 &&
-    /ll_cap=basic/.test(String(r.headers['set-cookie'] || '')));
-  r = await req('GET', '/?lite=0', null, null, { headers: { 'User-Agent': UAS.redmi } });
-  check('?lite=0 强制标准版', r.text.indexOf('src="/app.js?v=') >= 0);
-
-  // 低配版已删除：不再有第三档资源
-  r = await req('GET', '/app-lite.js', null, null, { headers: { 'User-Agent': UAS.redmi } });
-  check('低配版 JS 已删除（404）', r.status === 404, r.status);
-
-  // 【关键】线上网关要求资源带 sharecode：注入的 JS/CSS URL 必须保留原 query
+  check('旧 ?lite=2 参数忽略，仍标准版', r.text.indexOf('src="/app.js?v=') >= 0);
+  // 基础版资源已删除（404）
+  for (const f of ['/index-basic.html','/app-basic.js','/style-basic.css']) {
+    r = await req('GET', f, null, null, { headers: { 'User-Agent': UAS.modern } });
+    check('基础版资源已删除 ' + f, r.status === 404, r.status);
+  }
+  // 分享页资源注入 sharecode + 内容指纹
   r = await req('GET', '/?sharecode=TESTCODE', null, null, { headers: { 'User-Agent': UAS.redmi } });
-  check('资源 URL 注入 sharecode（/app-basic.js）', r.text.indexOf('src="/app-basic.js?sharecode=TESTCODE') >= 0,
-    (r.text.match(/src="\/app-basic\.js[^"]*"/) || [''])[0]);
-  check('资源 URL 注入 sharecode（/style-basic.css）', r.text.indexOf('href="/style-basic.css?sharecode=TESTCODE') >= 0,
-    (r.text.match(/href="\/style-basic\.css[^"]*"/) || [''])[0]);
-  check('资源 URL 同时带 sharecode 与内容指纹 ?v=', /app-basic\.js\?sharecode=TESTCODE&v=[0-9a-f]+/.test(r.text));
-
-  // 静态资源可访问
-  r = await req('GET', '/index-basic.html', null, null, { headers: { 'User-Agent': UAS.modern } });
-  check('GET /index-basic.html 可访问', r.status === 200 && r.raw.length > 2000, r.status);
-  r = await req('GET', '/app-basic.js', null, null, { headers: { 'User-Agent': UAS.modern } });
-  check('GET /app-basic.js 可访问', r.status === 200 && r.raw.length > 8000, r.status);
-  r = await req('GET', '/style-basic.css', null, null, { headers: { 'User-Agent': UAS.modern } });
-  check('GET /style-basic.css 可访问', r.status === 200 && r.raw.length > 2000, r.status);
-
-  // 基础版必须真正「更保守」：这些特性一个都不许出现
-  const basicJs = fs.readFileSync(path.join(ROOT, 'public/app-basic.js'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
-  const basicCss = fs.readFileSync(path.join(ROOT, 'public/style-basic.css'), 'utf8')
-    .replace(/\/\*[\s\S]*?\*\//g, '');
-  const basicHtml = fs.readFileSync(path.join(ROOT, 'public/index-basic.html'), 'utf8');
-
-  check('基础版 JS 无 ES6+ 语法', !/=>|\blet\s|\bconst\s|`/.test(basicJs));
-  check('基础版 JS 不用 Promise / fetch / classList / dataset',
-    !/Promise|fetch\(|classList|dataset|addEventListener/.test(basicJs));
-  check('基础版 JS 不用 Array.forEach/map/filter（老内核手写循环）',
-    !/\.forEach\(|\.map\(|\.filter\(/.test(basicJs));
-  check('基础版 JS 不用 String.trim / Date.now',
-    !/\.trim\(\)|Date\.now\(/.test(basicJs));
-  check('基础版 JS 不设 xhr.timeout（改用 setTimeout）',
-    !/\.timeout\s*=/.test(basicJs) && basicJs.indexOf('setTimeout') >= 0);
-  check('基础版 CSS 零 position:fixed（老 WebView 重绘 bug）',
-    basicCss.indexOf('position: fixed') < 0 && basicCss.indexOf('position:fixed') < 0);
-  check('基础版 CSS 零 flex / CSS 变量 / vh / calc / rem',
-    !/var\(--|display\s*:\s*flex|\d+vh|\d+vw|calc\(|\d+rem/.test(basicCss));
-  check('基础版 CSS 零圆角与阴影（规避老内核渲染差异）',
-    !/border-radius|box-shadow/.test(basicCss));
-  check('基础版 HTML 标记 data-ll-cap=basic', basicHtml.indexOf('data-ll-cap="basic"') >= 0);
-  check('基础版 HTML 不含金色烫金元素（保持低配一致）',
-    basicHtml.indexOf('d4af37') < 0 && basicCss.indexOf('d4af37') < 0);
-  check('基础版 HTML 自带设备自检入口', /设备自检/.test(basicHtml));
-  check('基础版 HTML 有切换到标准版入口', basicHtml.indexOf('lite=0') >= 0);
+  check('资源 URL 注入 sharecode（/app.js）', r.text.indexOf('src="/app.js?sharecode=TESTCODE') >= 0);
+  check('资源 URL 注入 sharecode（/style.css）', r.text.indexOf('href="/style.css?sharecode=TESTCODE') >= 0);
+  check('资源 URL 同时带 sharecode 与内容指纹 ?v=', /app\.js\?sharecode=TESTCODE&v=[0-9a-f]+/.test(r.text));
 
   /* ---------------- B. 两版共用同一套数据 ---------------- */
-  console.log('\n【B】低配版与标准版数据互通');
+  console.log('\n【B】跨设备数据互通（统一标准版）');
   const liteOpts = { headers: { 'User-Agent': OLD_UA } };
   const P = await register('lp', '低配用户', liteOpts);   // 低配设备上注册
   check('老设备 UA 可注册账号', !!P.token);

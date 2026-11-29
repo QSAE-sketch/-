@@ -63,7 +63,7 @@ function md5Of(buf) {
 module.exports = function registerDrive(deps) {
   const {
     route, db, files, perm,
-    ok, fail, readJson, now, fmtSize, storageInfo, clampInt
+    ok, fail, readJson, now, fmtSize, storageInfo, clampInt, reviews
   } = deps;
 
   /* ================================================================ */
@@ -544,6 +544,10 @@ module.exports = function registerDrive(deps) {
     const code = String(ctx.url.searchParams.get('code') || '');
     if (s.encrypted && code.toLowerCase() !== String(s.code || '').toLowerCase()) {
       return fail(res, 403, '提取码不正确');
+    }
+    // 内容审查：审核中 / 被举报观察期内的文件，分享下载同样拦住
+    if (reviews && reviews.fileBlocked(f.id)) {
+      return fail(res, 403, '该文件正在审核或举报观察期内，暂时不可下载');
     }
 
     s.downloads = (s.downloads || 0) + 1;

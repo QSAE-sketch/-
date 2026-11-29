@@ -432,6 +432,12 @@ function meta(ns, doc) {
      */
     case 'feedback':
       return { k1: doc.type, k2: doc.userId };
+    /*
+     * 内容审查单（图片小模型审核 + 举报观察）：
+     *   k1 = status（pending/scanning 待处理列表），k2 = fileId/messageId/userId（可见性拦截）
+     */
+    case 'reviews':
+      return { k1: doc.status, k2: doc.fileId || doc.messageId || doc.targetId || doc.userId || null };
     default:
       return { k1: null, k2: null };
   }

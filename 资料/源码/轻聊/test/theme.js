@@ -109,7 +109,7 @@ function mk(id, tag) { const e = new El(tag || 'div'); e.id = id; registry[id] =
 ['auth', 'main', 'chat', 'view', 'msgs', 'modal', 'modalTitle', 'modalBody', 'modalOk',
  'modalCancel', 'toast', 'au', 'ap', 'an', 'ab', 'aerr', 'tbTitle', 'tbUser', 'upBar',
  'upText', 'upFill', 'upCancel', 'fileInput', 'msgInput', 'sendBtn', 'fileBtn',
- 'backBtn', 'memberBtn', 'chatTitle', 'logout', 'joinBtn',
+ 'backBtn', 'feedbackBtn', 'memberBtn', 'chatTitle', 'logout', 'joinBtn',
  'multiBtn', 'selBar', 'selCount', 'selAll', 'selDelete', 'selPurge', 'selCancel', 'composer',
  'authModes', 'codeRow', 'ac', 'acode', 'awb', 'atip',
  'settings', 'setBackBtn', 'setView', 'btnClearCache', 'btnClearChat', 'btnPickDir',

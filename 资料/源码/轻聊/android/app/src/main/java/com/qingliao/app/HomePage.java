@@ -119,24 +119,6 @@ public class HomePage extends Page {
         }
         box.addView(c2);
 
-        /* ---- 皮肤 ---- */
-        LinearLayout c3 = Ui.card(act);
-        c3.setLayoutParams(Ui.cardLp());
-        c3.addView(Ui.cardHead(act, "皮肤"));
-        c3.addView(Ui.gap(act, 9));
-        LinearLayout sr = Ui.row(act);
-        sr.setClickable(true);
-        sr.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                act.startActivity(new android.content.Intent(act, SkinActivity.class));
-            }
-        });
-        sr.addView(Ui.text(act, "皮肤中心 · 当前 " + Ui.skinName, 14.5f, Ui.fg));
-        sr.addView(Ui.spacer(act));
-        sr.addView(Ui.text(act, "›", 18, Ui.fg3));
-        c3.addView(sr);
-        box.addView(c3);
-
         /* ---- 其他入口 ---- */
         LinearLayout c4 = Ui.card(act);
         c4.setLayoutParams(Ui.cardLp());

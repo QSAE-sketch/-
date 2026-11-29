@@ -154,6 +154,12 @@ const db = createDb(store);
 const localBlobs = new LocalBlobStore(UPLOAD_DIR);
 const files = new FileStore(UPLOAD_DIR, db, localBlobs);
 
+/* 内容审查：图片小模型先发后审（2h）+ 举报观察（12h，超时自动删） */
+const { createReviews } = require('./src/reviews');
+const reviews = createReviews(db);
+const { createImageModeration } = require('./src/image-moderation');
+const imageModeration = createImageModeration(reviews);
+
 // 记录已通过密码校验的（token, roomId）
 const roomPassCache = new Map();
 
@@ -315,6 +321,8 @@ function publicUser(u) {
     initial: String(u.nickname || u.username || '?').charAt(0).toUpperCase(),
     // 权限：永久权限账号 / 权限密钥 30 分钟窗口（前端据此显示入口与金色标识）
     founder: perm.isFounder(u),
+    // 官方标志：永久权限账号（刘子墨 / L13902499337）在列表与资料里打「官方」
+    official: perm.isFounder(u),
     master: perm.isMaster(u),
     masterUntil: u.masterUntil || 0,
     masterRemainMs: perm.masterRemainMs(u)
@@ -322,12 +330,12 @@ function publicUser(u) {
 }
 
 /**
- * 最高权限校验闸门：不满足时直接写 403 并返回 false。
+ * 系统权限校验闸门：不满足时直接写 403 并返回 false。
  * 调用方一律 `if (!requireMaster(res, ctx.user)) return;`
  */
 function requireMaster(res, user) {
   if (perm.isMaster(user)) return true;
-  fail(res, 403, '需要最高权限：请在登录时或「我的」页输入权限密钥（使用后 30 分钟内有效）');
+  fail(res, 403, '需要系统权限：请在登录时或「我的」页输入权限密钥（使用后 30 分钟内有效）');
   return false;
 }
 
@@ -385,10 +393,10 @@ function roleInfo(key) {
 /* ================================================================== */
 
 function canViewRoom(room, user, token) {
-  // 私聊：仅双方成员可见。这是两人之间的对话，不是房间——任何其他人（含最高权限）
-  // 都不能凭 id 围观，否则就是隐私泄露。必须放在最高权限放行之前。
+  // 私聊：仅双方成员可见。这是两人之间的对话，不是房间——任何其他人（含系统权限）
+  // 都不能凭 id 围观，否则就是隐私泄露。必须放在系统权限放行之前。
   if (room.kind === ROOM_DM) return db.isMember(room.id, user.id);
-  // 最高权限：可进入任意房间查看 / 清理内容（写入仍受房间规则限制）
+  // 系统权限：可进入任意房间查看 / 清理内容（写入仍受房间规则限制）
   if (perm.isMaster(user)) return true;
   if (room.kind === ROOM_PUBLIC) return true;
   if (db.isMember(room.id, user.id)) return true;
@@ -537,7 +545,7 @@ function authOk(res, user, opts) {
   ok(res, out);
 }
 
-/** 激活 / 续期最高权限（登录后在「我的」页也能用，方便窗口过期后重新开启） */
+/** 激活 / 续期系统权限（登录后在「我的」页也能用，方便窗口过期后重新开启） */
 route('POST', '/api/auth/perm', async (req, res, ctx) => {
   const b = await readJson(req);
   const p = applyPermKey(ctx.user, b.key);
@@ -769,6 +777,12 @@ route('POST', '/api/me/avatar', async (req, res, ctx) => {
   ctx.user.avatarMime = sig.mime;
   ctx.user.avatarV = now();
   db.put('users', ctx.user);
+  // 图片审核：先发后审，扫描中 / 疑似违规期间对外隐藏（2h 官方不处理自动删）
+  const savedFile = file, savedBuf = Buffer.from(buf);
+  imageModeration.enqueue({
+    targetType: 'avatar', userId: ctx.user.id, fileId: savedFile,
+    readBytes: async () => savedBuf
+  });
   ok(res, { user: publicUser(ctx.user) });
 });
 
@@ -789,6 +803,8 @@ route('DELETE', '/api/me/avatar', async (req, res, ctx) => {
 route('GET', '/api/avatars/:id', async (req, res, ctx) => {
   const u = db.getUser(ctx.params.id);
   if (!u || !u.avatar) return fail(res, 404, '头像不存在');
+  // 审核中 / 疑似违规待官方处置期间：头像对外不可见（恢复默认色块头像）
+  if (reviews.avatarBlocked(u.id)) return fail(res, 404, '头像不存在');
   const file = path.join(AVATAR_DIR, u.id + '.' + u.avatar);
   let buf;
   try {
@@ -911,7 +927,7 @@ async function purgeAccount(userId) {
  *   idea       功能建议 —— 官方输入文字回复
  *   complaint  举报     —— 官方只有「留 / 不留」两个处置 + 回复文字说明
  * 普通用户：提交、看自己的、标记已读。
- * 官方（最高权限）：看全部待处理、回复反馈、处置举报。
+ * 官方（系统权限）：看全部待处理、回复反馈、处置举报。
  */
 
 /** 提交反馈 / 举报。举报可带 ref（被举报消息 id / 房间 id / 用户 id） */
@@ -942,6 +958,28 @@ route('POST', '/api/feedback', async (req, res, ctx) => {
     handledAt: null,
     createdAt: now()
   });
+
+  // 举报 → 建立 12 小时审查单：期间消息可查看、文件不可下载；超时未处理自动删除
+  if (type === 'complaint') {
+    const refMsgId = fb.refMessageId;
+    let targetKind = 'message', targetId = refMsgId;
+    let fileId = null;
+    if (refMsgId) {
+      const m = db.getMessage(refMsgId);
+      if (m && m.fileId) fileId = m.fileId;
+    }
+    if (!targetId && b.refFileId) { targetKind = 'file'; targetId = b.refFileId; fileId = b.refFileId; }
+    if (targetId) {
+      const rv = reviews.createReportReview({
+        targetKind, targetId, roomId: fb.refRoomId, reporterId: ctx.user.id,
+        reason: fb.content, feedbackId: fb.id
+      });
+      if (fileId) rv.fileId = fileId;
+      db.put('reviews', rv);
+      fb.reviewId = rv.id;
+      db.put('feedback', fb);
+    }
+  }
   ok(res, { feedback: fb });
 });
 
@@ -1003,6 +1041,13 @@ route('POST', '/api/feedback/:id/decide', async (req, res, ctx) => {
     const m = db.getMessage(fb.refMessageId);
     if (m && !m.purged) { await purgeMessage(m); deletedMessage = true; }
   }
+  // 同步关掉关联的 12 小时审查单，解除文件下载拦截
+  if (fb.reviewId) {
+    const rv = reviews.get(fb.reviewId);
+    if (rv && rv.status === 'pending') {
+      reviews.handle(rv, decision === 'keep' ? 'keep' : 'delete', ctx.user);
+    }
+  }
   fb.decision = decision;
   fb.reply = reply || (decision === 'keep' ? '核实后保留' : '核实后已删除');
   fb.status = 'handled';
@@ -1020,7 +1065,64 @@ route('POST', '/api/feedback/:id/seen', async (req, res, ctx) => {
   ok(res, { ok: true });
 });
 
-/* ---------------- 最高权限：管理接口 ---------------- */
+/* ---------------- 内容审查：官方待处理 / 处置 ---------------- */
+
+/** 官方：待处理审查单（图片小模型审核 + 举报观察），含模型状态 */
+route('GET', '/api/reviews', async (req, res, ctx) => {
+  if (!requireMaster(res, ctx.user)) return;
+  const list = reviews.pendingList().map((r) => reviews.summary(r));
+  ok(res, { reviews: list, moderation: imageModeration.info() });
+});
+
+/** 官方处置审查单：keep 保留 / delete 删除（图片审核与举报都走这里） */
+route('POST', '/api/reviews/:id/handle', async (req, res, ctx) => {
+  if (!requireMaster(res, ctx.user)) return;
+  const rv = reviews.get(ctx.params.id);
+  if (!rv) return fail(res, 404, '审查单不存在');
+  const b = await readJson(req);
+  const action = b.action === 'keep' || b.action === 'delete' ? b.action : '';
+  if (!action) return fail(res, 400, '请选择保留或删除');
+  reviews.handle(rv, action, ctx.user);
+
+  // delete：真正删除目标（图片审核删文件字节 / 举报删消息）
+  if (action === 'delete') {
+    if (rv.fileId) {
+      const f = db.getFile(rv.fileId);
+      if (f) {
+        await files.removeBlob(rv.fileId).catch(() => { });
+        db.del('files', rv.fileId);
+      }
+    }
+    if (rv.messageId) {
+      const m = db.getMessage(rv.messageId);
+      if (m && !m.purged) await purgeMessage(m);
+    }
+    // 头像审核删除：恢复默认头像
+    if (rv.targetType === 'avatar' && rv.userId) {
+      const u = db.getUser(rv.userId);
+      if (u) {
+        const old = path.join(AVATAR_DIR, u.id + '.' + u.avatar);
+        try { if (fs.existsSync(old)) fs.unlinkSync(old); } catch (_) { }
+        delete u.avatar; delete u.avatarMime; u.avatarV = now();
+        db.put('users', u);
+      }
+    }
+  }
+  // 同步关联反馈单
+  if (rv.feedbackId) {
+    const fb = db.get('feedback', rv.feedbackId);
+    if (fb && fb.status === 'open') {
+      fb.status = 'handled';
+      fb.decision = action === 'keep' ? 'keep' : 'remove';
+      fb.reply = b.reply || (action === 'keep' ? '核实后保留' : '核实后已删除');
+      fb.handledAt = now();
+      db.put('feedback', fb);
+    }
+  }
+  ok(res, { review: reviews.summary(rv) });
+});
+
+/* ---------------- 系统权限：管理接口 ---------------- */
 
 /**
  * 注销指定用户（管理员操作，不可逆）。
@@ -1069,7 +1171,7 @@ route('POST', '/api/admin/rooms/:id/clear', async (req, res, ctx) => {
   ok(res, { cleared: all.length, roomId: room.id });
 });
 
-/* ---------------- 最高权限：概览 ---------------- */
+/* ---------------- 系统权限：概览 ---------------- */
 
 route('GET', '/api/admin/overview', async (req, res, ctx) => {
   if (!requireMaster(res, ctx.user)) return;
@@ -1147,9 +1249,7 @@ function buildId() {
   const files = [
     ['version.json', VERSION_FILE],
     ['public/app.js', path.join(PUBLIC_DIR, 'app.js')],
-    ['public/style.css', path.join(PUBLIC_DIR, 'style.css')],
-    ['public/app-basic.js', path.join(PUBLIC_DIR, 'app-basic.js')],
-    ['public/style-basic.css', path.join(PUBLIC_DIR, 'style-basic.css')]
+    ['public/style.css', path.join(PUBLIC_DIR, 'style.css')]
   ];
   for (const pair of files) {
     try { h.update(pair[0]); h.update(fs.readFileSync(pair[1])); }
@@ -1288,11 +1388,13 @@ function roomBrief(room, userId, viewer) {
     // 保留到期时间：到期后后台任务会连消息/文件一起彻底删除
     retainUntil: roomRetainUntil(room),
     retentionDays: Math.round(DISSOLVE_RETENTION_MS / 86400000),
-    // 当前账号能否解散：群主可解散自己的群；最高权限可解散任意群与公共大厅
+    // 当前账号能否解散：群主可解散自己的群；系统权限可解散任意群与公共大厅
     canDissolve: !room.dissolved && room.kind !== ROOM_DM &&
       (master || (room.kind === ROOM_GROUP && room.ownerId === userId)),
-    // 公共大厅默认不可解散，仅最高权限可停用
-    publicHall: room.kind === ROOM_PUBLIC
+    // 公共大厅默认不可解散，仅系统权限可停用
+    publicHall: room.kind === ROOM_PUBLIC,
+    // 官方房间（Bug反馈）：打官方标志、内置反馈举报入口
+    official: !!room.official
   };
 }
 
@@ -1305,12 +1407,16 @@ route('GET', '/api/rooms', async (req, res, ctx) => {
     // 出现在房间列表里既不符合语义，也会误让人以为「房间=谁都能看到」。
     if (r.kind === ROOM_DM) return false;
     if (r.id === pub.id) return true;
+    if (r.official) return true;   // 官方 Bug反馈房间：所有账号默认可见
     if (db.isMember(r.id, ctx.user.id)) return true;
     if (r.kind === ROOM_GROUP && r.ownerId === ctx.user.id) return true;
     return false;
   });
   const rooms = mine.map((r) => roomBrief(r, ctx.user.id, ctx.user));
-  rooms.sort((a, b) => (a.kind === ROOM_PUBLIC ? -1 : b.kind === ROOM_PUBLIC ? 1 : b.createdAt - a.createdAt));
+  rooms.sort((a, b) => {
+    const rank = (r) => r.kind === ROOM_PUBLIC ? 0 : r.official ? 1 : 2;
+    return rank(a) - rank(b) || b.createdAt - a.createdAt;
+  });
   ok(res, { rooms, publicRoomId: pub.id });
 });
 
@@ -1428,7 +1534,8 @@ route('GET', '/api/rooms/:id/members', async (req, res, ctx) => {
       avatarColor: avatarColor(m.userId),
       initial: roomDisplayName(room.id, m.userId).charAt(0).toUpperCase(),
       // 永久权限账号：成员面板也可据此加金色标识（低配版忽略）
-      founder: perm.isFounder(u)
+      founder: perm.isFounder(u),
+      official: perm.isFounder(u)
     };
   });
   members.sort((a, b) => roleInfo(b.role).rank - roleInfo(a.role).rank || a.joinedAt - b.joinedAt);
@@ -1440,7 +1547,7 @@ route('GET', '/api/rooms/:id/members', async (req, res, ctx) => {
     heirId: room.heirId || null,
     myRoomNickname: me && me.roomNickname ? me.roomNickname : '',
     dissolved: !!room.dissolved,
-    // 解散能力：最高权限可解散任意房间（含公共大厅）；群主可解散自己的群
+    // 解散能力：系统权限可解散任意房间（含公共大厅）；群主可解散自己的群
     canDissolve: !room.dissolved && room.kind !== ROOM_DM &&
       (perm.isMaster(ctx.user) || (room.kind === ROOM_GROUP && room.ownerId === ctx.user.id)),
     publicHall: room.kind === ROOM_PUBLIC,
@@ -1519,7 +1626,7 @@ function decorateMessage(m, viewer, room) {
     mine: !isSystem && m.senderId === viewerId,
     // 撤回：有 2 分钟窗口，超窗后前端仍展示入口并给出提示（不再直接消失）
     canRecall: !isSystem && m.senderId === viewerId && !m.recalled && (now() - m.createdAt) <= RECALL_WINDOW_MS,
-    // 直接删除：本人无时限；最高权限可删任意内容
+    // 直接删除：本人无时限；系统权限可删任意内容
     canPurge: !isSystem && !m.recalled && (m.senderId === viewerId || viewerMaster),
     purged: !!m.purged,
     file: null
@@ -1574,6 +1681,16 @@ route('POST', '/api/rooms/:id/messages', async (req, res, ctx) => {
   }
 
   const msg = db.createMessage(room.id, ctx.user.id, { kind, content, fileId });
+  // 图片消息：先发后审（scanning 期间不可查看；疑似违规 pending 2h 官方不处理自动删）
+  if (kind === 'file') {
+    const f = db.getFile(fileId);
+    if (f && /^image\//i.test(f.mime || '')) {
+      imageModeration.enqueue({
+        targetType: 'message-image', fileId, messageId: msg.id, roomId: room.id, userId: ctx.user.id,
+        readBytes: async () => files.readAll(fileId)
+      });
+    }
+  }
   ok(res, { message: decorateMessage(msg, ctx.user, room) });
 });
 
@@ -1742,7 +1859,7 @@ route('POST', '/api/messages/:id/purge', async (req, res, ctx) => {
   if (!m) return fail(res, 404, '消息不存在');
   const room = db.getRoom(m.roomId);
   if (!room) return fail(res, 404, '消息不存在');
-  // 最高权限可以删除任意内容（含他人发送的消息、自己进不去的房间）
+  // 系统权限可以删除任意内容（含他人发送的消息、自己进不去的房间）
   const master = perm.isMaster(ctx.user);
   if (!master && !canViewRoom(room, ctx.user, ctx.user._token)) return fail(res, 403, '无权操作');
   if (m.senderId !== ctx.user.id && !master) return fail(res, 403, '只能直接删除自己发送的消息');
@@ -1823,10 +1940,10 @@ route('POST', '/api/files/:id/complete', async (req, res, ctx) => {
 route('DELETE', '/api/files/:id', async (req, res, ctx) => {
   const f = db.getFile(ctx.params.id);
   if (!f) return fail(res, 404, '文件不存在');
-  // 最高权限：任意文件物理删除（含别人上传的），字节与元数据一起清掉
+  // 系统权限：任意文件物理删除（含别人上传的），字节与元数据一起清掉
   if (f.ownerId !== ctx.user.id && perm.isMaster(ctx.user)) {
     await files.removeBlob(f.id).catch((e) => {
-      console.error('[chatapp] 最高权限删除文件字节失败: ' + (e && e.message ? e.message : e));
+      console.error('[chatapp] 系统权限删除文件字节失败: ' + (e && e.message ? e.message : e));
     });
     db.del('files', f.id);
     return ok(res, { deleted: true, byMaster: true });
@@ -1841,13 +1958,24 @@ route('DELETE', '/api/files/:id', async (req, res, ctx) => {
  * 独立访问令牌 ?k=（供 <img>/<video> 直连）或登录态均可访问。
  * @returns {boolean} 是否放行（不放行时已写过响应）
  */
-function guardFileAccess(res, ctx, f) {
+function guardFileAccess(res, ctx, f, mode) {
   const k = ctx.url.searchParams.get('k');
   const byKey = !!(k && k === f.accessToken);
   // 已移入网盘回收站：任何入口都不再放行（分享链接同样失效）
   if (f.deletedAt) {
     fail(res, 404, '文件已被删除');
     return false;
+  }
+  // 内容审查拦截（带令牌也拦）：
+  //  - 图片小模型审核 scanning/pending：完全不可查看（raw/download 全拦）
+  //  - 被举报 report pending：消息可查看（raw 放行），但文件不可下载（download 拦）
+  const rv = reviews.fileBlocked(f.id);
+  if (rv) {
+    if (rv.kind === 'image' || mode === 'download') {
+      fail(res, rv.kind === 'image' ? 403 : 403,
+        rv.kind === 'image' ? '图片审核中，暂时无法查看' : '内容已被举报，观察期内不可下载');
+      return false;
+    }
   }
   if (byKey) return true;
   if (!ctx.user) {
@@ -1870,7 +1998,7 @@ route('GET', '/api/files/:id/raw', async (req, res, ctx) => {
   const f = db.getFile(ctx.params.id);
   if (!f) return fail(res, 404, '文件不存在');
   if (f.state !== 'ready') return fail(res, 404, '文件不存在');
-  if (!guardFileAccess(res, ctx, f)) return;
+  if (!guardFileAccess(res, ctx, f, 'raw')) return;
   const sent = await files.stream(req, res, f.id);
   if (!sent) fail(res, 404, '文件不存在');
 }, false);
@@ -1885,7 +2013,7 @@ route('GET', '/api/files/:id/download', async (req, res, ctx) => {
   const f = db.getFile(ctx.params.id);
   if (!f) return fail(res, 404, '文件不存在');
   if (f.state !== 'ready') return fail(res, 404, '文件不存在');
-  if (!guardFileAccess(res, ctx, f)) return;
+  if (!guardFileAccess(res, ctx, f, 'download')) return;
   // 中文名走 RFC 5987，同时给一个 ASCII 兜底名
   const ascii = String(f.name || 'download')
     .replace(/[^\x20-\x7e]/g, '_')
@@ -1907,7 +2035,7 @@ route('GET', '/api/files/:id/download', async (req, res, ctx) => {
  * 所以「聊天里发过的文件」天然出现在网盘里，不需要任何同步动作。
  */
 const drive = require('./src/drive')({
-  route, db, files, perm, ok, fail, readJson, now, fmtSize, storageInfo, clampInt
+  route, db, files, perm, ok, fail, readJson, now, fmtSize, storageInfo, clampInt, reviews
 });
 
 /* ---------------- 皮肤系统（标准版） ----------------
@@ -2219,7 +2347,7 @@ async function purgeExpiredRooms() {
   return out;
 }
 
-/** 手动触发一次清理（最高权限，也方便运维与测试） */
+/** 手动触发一次清理（系统权限，也方便运维与测试） */
 route('POST', '/api/admin/rooms/sweep', async (req, res, ctx) => {
   if (!requireMaster(res, ctx.user)) return;
   const r = await purgeExpiredRooms();
@@ -2227,7 +2355,7 @@ route('POST', '/api/admin/rooms/sweep', async (req, res, ctx) => {
 });
 
 /**
- * 清空所有房间与房间记录（最高权限，不可逆）。
+ * 清空所有房间与房间记录（系统权限，不可逆）。
  * 用服务自身的 db 层删，保证内存缓存与云端文档一致，不会出现「删了又写回」。
  * 公共大厅立即重建，避免清空后所有人打不开首页。
  */
@@ -2264,8 +2392,8 @@ route('POST', '/api/admin/rooms/wipe-all', async (req, res, ctx) => {
 
 /**
  * 解散规则：
- *   公共大厅 —— 默认任何人都无权解散（连群主概念都没有），只有最高权限可以；
- *   群聊     —— 群主本人，或最高权限；
+ *   公共大厅 —— 默认任何人都无权解散（连群主概念都没有），只有系统权限可以；
+ *   群聊     —— 群主本人，或系统权限；
  *   私聊     —— 不可解散（删好友即等同于关闭）。
  */
 route('POST', '/api/rooms/:id/dissolve', async (req, res, ctx) => {
@@ -2276,7 +2404,7 @@ route('POST', '/api/rooms/:id/dissolve', async (req, res, ctx) => {
 
   if (room.kind === ROOM_DM) return fail(res, 400, '私聊不支持解散');
   if (room.kind === ROOM_PUBLIC) {
-    // 公共大厅是全体成员的公共资产，默认封死解散入口，只有最高权限能停用它
+    // 公共大厅是全体成员的公共资产，默认封死解散入口，只有系统权限能停用它
     if (!master) return fail(res, 403, '公共大厅默认不可解散');
   } else if (room.ownerId !== ctx.user.id && !master) {
     return fail(res, 403, '只有群主可以解散群聊');
@@ -2394,8 +2522,8 @@ const MIME = {
  */
 let assetVerCache = { key: '', v: '' };
 function assetVersion() {
-  // 两套网页共用一个指纹：任一份代码变了，所有档位的资源 URL 都会更新
-  const names = ['app.js', 'style.css', 'app-basic.js', 'style-basic.css'];
+  // 只保留标准版：资源指纹只算 app.js / style.css
+  const names = ['app.js', 'style.css'];
   let key = '';
   for (const n of names) {
     try {
@@ -2484,10 +2612,7 @@ function uaLooksLite(ua) {
   return false;
 }
 
-const ENTRY_OF_LEVEL = {
-  full: '/index.html',
-  basic: '/index-basic.html'
-};
+const ENTRY_OF_LEVEL = { full: '/index.html' };
 
 /**
  * 级别判定优先级：
@@ -2501,6 +2626,8 @@ const ENTRY_OF_LEVEL = {
  * 所以「UA 明确判定为 basic」时，cookie/请求头里的 lite 一律让位。
  */
 function capabilityLevel(req, url) {
+  // 只保留标准版：所有设备一律发标准版，忽略旧切换参数与 cookie
+  return 'full';
   const forced = String(url.searchParams.get('lite') || '').toLowerCase();
   // 两档：full=标准版，basic=基础版。旧参数 lite/1 统一当基础版（兼容老链接）
   if (forced === '2' || forced === 'basic' || forced === '1' || forced === 'lite') return 'basic';
@@ -2537,7 +2664,7 @@ function serveStatic(req, res, pathname, url) {
   // 低配版(lite)已删除，只剩 full / basic 两档。
   const level = capabilityLevel(req, url);
   let rel = isSharePage ? '/share.html'
-    : (isEntry ? (ENTRY_OF_LEVEL[level] || '/index-basic.html') : pathname);
+    : (isEntry ? (ENTRY_OF_LEVEL[level] || '/index.html') : pathname);
   rel = rel.replace(/\.\./g, '');
   const file = path.join(PUBLIC_DIR, rel);
   if (!file.startsWith(PUBLIC_DIR)) return fail(res, 403, 'forbidden');
@@ -2595,10 +2722,6 @@ function serveStatic(req, res, pathname, url) {
         html = html
           .replace('href="/style.css"', 'href="/style.css' + tail + '"')
           .replace('src="/share.js"', 'src="/share.js' + tail + '"');
-      } else if (rel === '/index-basic.html') {
-        html = html
-          .replace('href="/style-basic.css"', 'href="/style-basic.css' + tail + '"')
-          .replace('src="/app-basic.js"', 'src="/app-basic.js' + tail + '"');
       } else {
         html = html
           .replace('href="/style.css"', 'href="/style.css' + tail + '"')
@@ -2677,10 +2800,97 @@ server.keepAliveTimeout = 65000;
 server.headersTimeout = 70000;
 server.requestTimeout = 0;
 
+/** 审查单到期清扫：图片 2h / 举报 12h 官方不处理 → 自动删除 */
+const REVIEW_SWEEP_MS = Number(process.env.REVIEW_SWEEP_MS) > 0
+  ? Number(process.env.REVIEW_SWEEP_MS) : 60 * 1000;
+async function reviewsSweep() {
+  const n = reviews.sweep({
+    // 图片审核到期：删文件字节 + 清消息
+    purgeImage: async (rv) => {
+      if (rv.fileId) {
+        const f = db.getFile(rv.fileId);
+        if (f) {
+          await files.removeBlob(rv.fileId).catch(() => { });
+          db.del('files', rv.fileId);
+        }
+      }
+      if (rv.messageId) {
+        const m = db.getMessage(rv.messageId);
+        if (m && !m.purged) await purgeMessage(m);
+      }
+      if (rv.targetType === 'avatar' && rv.userId) {
+        const u = db.getUser(rv.userId);
+        if (u && u.avatar) {
+          const old = path.join(AVATAR_DIR, u.id + '.' + u.avatar);
+          try { if (fs.existsSync(old)) fs.unlinkSync(old); } catch (_) { }
+          delete u.avatar; delete u.avatarMime; u.avatarV = now();
+          db.put('users', u);
+        }
+      }
+      // 同步关联反馈单
+      if (rv.feedbackId) {
+        const fb = db.get('feedback', rv.feedbackId);
+        if (fb && fb.status === 'open') {
+          fb.status = 'handled'; fb.decision = 'remove';
+          fb.reply = '超时未处理，系统已自动删除'; fb.handledAt = now();
+          db.put('feedback', fb);
+        }
+      }
+    },
+    // 举报到期：删被举报的消息 / 文件
+    purgeTarget: async (rv) => {
+      if (rv.targetType === 'file' && rv.fileId) {
+        const f = db.getFile(rv.fileId);
+        if (f) {
+          await files.removeBlob(rv.fileId).catch(() => { });
+          db.del('files', rv.fileId);
+        }
+      }
+      if (rv.messageId) {
+        const m = db.getMessage(rv.messageId);
+        if (m && !m.purged) await purgeMessage(m);
+      }
+      if (rv.feedbackId) {
+        const fb = db.get('feedback', rv.feedbackId);
+        if (fb && fb.status === 'open') {
+          fb.status = 'handled'; fb.decision = 'remove';
+          fb.reply = '超时未处理，系统已自动删除'; fb.handledAt = now();
+          db.put('feedback', fb);
+        }
+      }
+    }
+  });
+  if (n > 0) console.log('[reviews] 到期自动删除 ' + n + ' 条（官方未按时处置）');
+}
+
+/**
+ * 官方「Bug反馈」房间：启动时自动创建（若不存在），所有账号默认可见可加入。
+ * 名字固定为「Bug反馈」，打 official 标志；前端据此显示官方徽章与反馈入口。
+ */
+const BUG_ROOM_NAME = 'Bug反馈';
+function ensureBugRoom() {
+  const all = db.listRooms();
+  let room = all.find((r) => r.official === true || r.name === BUG_ROOM_NAME);
+  if (room) {
+    let changed = false;
+    if (!room.official) { room.official = true; changed = true; }
+    if (room.name !== BUG_ROOM_NAME) { room.name = BUG_ROOM_NAME; changed = true; }
+    if (changed) db.put('rooms', room);
+    return room;
+  }
+  room = db.createRoom(ROOM_GROUP, BUG_ROOM_NAME, null, null);
+  room.official = true;
+  room.description = '官方反馈房间：遇到 Bug、想提建议或举报，都可以在这里留言，官方会看到。';
+  db.put('rooms', room);
+  console.log('[chatapp] 已创建官方房间: ' + BUG_ROOM_NAME + ' (' + room.id + ')');
+  return room;
+}
+
 /** 启动顺序：先连存储后端，再开端口 —— 避免首批请求读到未加载完的数据 */
 initStore().then(() => {
   server.listen(PORT, HOST, () => {
     const pub = db.publicRoom();
+    ensureBugRoom();
     console.log('[chatapp] 启动于 http://' + HOST + ':' + PORT);
     console.log('[chatapp] 存储后端: ' + store.kind + ' | 数据目录: ' + DATA_DIR);
     console.log('[chatapp] 公共聊天室: ' + pub.id);
@@ -2704,6 +2914,16 @@ initStore().then(() => {
         console.error('[chatapp] 回收站定时清理失败: ' + (e && e.message ? e.message : e));
       });
     }, 60 * 60 * 1000).unref();
+
+    // 内容审查：启动即扫一遍（停机期间到期的也清掉），之后每分钟一次
+    reviewsSweep().catch((e) => {
+      console.error('[chatapp] 审查清扫失败: ' + (e && e.message ? e.message : e));
+    });
+    setInterval(() => {
+      reviewsSweep().catch((e) => {
+        console.error('[chatapp] 审查定时清扫失败: ' + (e && e.message ? e.message : e));
+      });
+    }, REVIEW_SWEEP_MS).unref();
   });
 }).catch((e) => {
   console.error('[chatapp] 启动失败: ' + (e && e.message ? e.message : e));

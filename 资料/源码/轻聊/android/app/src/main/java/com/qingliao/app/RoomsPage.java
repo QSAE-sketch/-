@@ -76,6 +76,10 @@ public class RoomsPage extends Page {
             String label = "public".equals(r.kind) ? "公共聊天室" : r.name;
             TextView nm = Ui.text(act, label, 15, Ui.fg);
             nameRow.addView(nm);
+            if (r.official) {
+                nameRow.addView(Ui.gapW(act, 6));
+                nameRow.addView(Ui.badge(act, "官方"));
+            }
             if (r.hasPassword) {
                 nameRow.addView(Ui.gapW(act, 6));
                 nameRow.addView(Ui.badgeGray(act, "有密码"));
@@ -290,6 +294,14 @@ public class RoomsPage extends Page {
             }
         });
         body.addView(m2);
+        if (r.canDissolve) {
+            body.addView(Ui.gap(act, 8));
+            TextView md = Ui.dangerBtn(act, "解散该房间");
+            md.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) { dissolve(r); }
+            });
+            body.addView(md);
+        }
         if (!"public".equals(r.kind)) {
             body.addView(Ui.gap(act, 8));
             TextView m3 = Ui.dangerBtn(act, "离开该房间");
@@ -301,6 +313,31 @@ public class RoomsPage extends Page {
             body.addView(m3);
         }
         Dlg.base(act, r.name, body, "关闭", null, null);
+    }
+
+    private void dissolve(final Api.Room r) {
+        Dlg.confirm(act, "解散房间", "解散后「" + r.name + "」及其中消息、文件都会被删除，无法恢复。", "解散",
+                new Dlg.OnOk() {
+                    public void run() {
+                        act.runBg(new Runnable() {
+                            public void run() {
+                                try {
+                                    act.api().dissolveRoom(r.id);
+                                    act.ui(new Runnable() {
+                                        public void run() {
+                                            act.toast("已解散");
+                                            load();
+                                        }
+                                    });
+                                } catch (final Api.ApiException e) {
+                                    act.ui(new Runnable() {
+                                        public void run() { act.toast(e.getMessage()); }
+                                    });
+                                }
+                            }
+                        });
+                    }
+                });
     }
 
     private void leave(final Api.Room r) {
@@ -358,7 +395,7 @@ public class RoomsPage extends Page {
             nr.addView(Ui.text(act, m.displayName, 14, Ui.fg));
             if (m.founder) {
                 nr.addView(Ui.gapW(act, 5));
-                nr.addView(Ui.badge(act, "站长"));
+                nr.addView(Ui.badge(act, "系统"));
             }
             left.addView(nr);
             left.addView(Ui.text(act, m.roleName.length() > 0 ? m.roleName : "成员", 11.5f, Ui.fg3));
