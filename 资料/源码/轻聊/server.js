@@ -1379,6 +1379,8 @@ route('GET', '/api/version', async (req, res) => {
     serverTime: now(),
     // 内置云网盘（不再是独立应用，前端据此显示「网盘」入口）
     drive: { enabled: DRIVE_ENABLED },
+    // 图片审核小模型是否真的跑起来了（依赖没装时为 false，此时一律放行）
+    moderation: { enabled: imageModeration.enabled, threshold: imageModeration.THRESHOLD },
     // 兼容字段：早期版本前端读的是独立网盘地址，现在恒为空
     netdiskUrl: '',
     storageQuota: USER_QUOTA_BYTES
@@ -1749,6 +1751,8 @@ function decorateMessage(m, viewer, room) {
   if (m.fileId) {
     const f = db.getFile(m.fileId);
     if (f) {
+      // 审查状态：小模型审核中（不可查看）/ 被举报观察期（可看不可下载）
+      const rv = reviews.fileBlocked(f.id);
       out.file = {
         id: f.id,
         name: f.name,
@@ -1760,6 +1764,8 @@ function decorateMessage(m, viewer, room) {
         dlUrl: '/api/files/' + f.id + '/download?k=' + encodeURIComponent(f.accessToken),
         isImage: /^image\//i.test(f.mime),
         isVideo: /^video\//i.test(f.mime),
+        reviewing: !!(rv && rv.kind === 'image'),
+        reportPending: !!(rv && rv.kind !== 'image'),
         // 已移入网盘回收站：聊天里仍保留这条消息，但不再提供预览与下载
         deleted: !!f.deletedAt
       };

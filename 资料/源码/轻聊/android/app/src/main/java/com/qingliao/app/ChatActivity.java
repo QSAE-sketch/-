@@ -15,8 +15,10 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.MediaController;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.VideoView;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
@@ -379,34 +381,28 @@ public class ChatActivity extends Activity {
         return row;
     }
 
+    /**
+     * 聊天里的附件只留一行小卡（缩略图 + 名字 + 大小），不再把整张图铺在气泡里；
+     * 点一下才弹出预览：图片看大图、视频直接播、其它给下载。
+     */
     private View fileCard(final Api.Message m, int textColor) {
-        LinearLayout c = Ui.col(this);
-        LinearLayout row = Ui.row(this);
-        String label = m.file.isImage ? "图" : m.file.isVideo ? "视" : "文";
-        TextView icon = Ui.text(this, label, 12, 0xFFFFFFFF);
-        icon.setTypeface(Typeface.DEFAULT_BOLD);
-        icon.setGravity(Gravity.CENTER);
-        icon.setBackgroundDrawable(Ui.rect(0xFF3B7DD8, 3, 0, 0));
-        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(30), Ui.dp(30)));
-        row.addView(Ui.gapW(this, 8));
-        LinearLayout col = Ui.col(this);
-        TextView nm = Ui.text(this, m.file.name, 13.5f, textColor);
-        nm.setSingleLine(true);
-        nm.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        col.addView(nm);
-        col.addView(Ui.text(this, sizeText(m.file.size), 11, textColor));
-        row.addView(col, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        c.addView(row);
+        LinearLayout card = Ui.row(this);
+        card.setClickable(true);
+        card.setPadding(0, Ui.dp(1), 0, Ui.dp(1));
 
-        if (m.file.isImage && m.file.url != null && m.file.url.length() > 0) {
+        FrameLayout thumb = new FrameLayout(this);
+        thumb.setBackgroundDrawable(Ui.rect(0x22808080, 7, 0, 0));
+        TextView ti = Ui.text(this, m.file.isVideo ? "▶" : m.file.isImage ? "▦" : "▤",
+                16, textColor);
+        ti.setGravity(Gravity.CENTER);
+        thumb.addView(ti, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (m.file.isImage && !m.file.reviewing
+                && m.file.url != null && m.file.url.length() > 0) {
             final ImageView iv = new ImageView(this);
-            iv.setAdjustViewBounds(true);
-            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                    Ui.dp(200), ViewGroup.LayoutParams.WRAP_CONTENT);
-            ilp.topMargin = Ui.dp(7);
-            c.addView(iv, ilp);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumb.addView(iv, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             images.load(m.file.url, new AvatarLoader.Callback() {
                 public void onLoaded(String p, final Bitmap bmp) {
                     if (bmp == null) return;
@@ -416,19 +412,74 @@ public class ChatActivity extends Activity {
                 }
             });
         }
+        card.addView(thumb, new LinearLayout.LayoutParams(Ui.dp(38), Ui.dp(38)));
+        card.addView(Ui.gapW(this, 9));
 
-        TextView dl = Ui.miniBtn(this, "下载");
-        dl.setOnClickListener(new View.OnClickListener() {
+        LinearLayout col = Ui.col(this);
+        TextView nm = Ui.text(this, m.file.name, 13.5f, textColor);
+        nm.setSingleLine(true);
+        nm.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        col.addView(nm);
+        col.addView(Ui.text(this, sizeText(m.file.size)
+                + (m.file.reviewing ? " · 审核中" : "")
+                + (m.file.reportPending ? " · 举报观察期" : ""), 11, textColor));
+        card.addView(col, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        card.addView(Ui.text(this, "›", 16, textColor));
+        card.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (m.file.deleted) { Ui.toast0(ChatActivity.this, "文件已被删除"); return; }
-                Downloads.save(ChatActivity.this, api, prefs, m.file.dlUrl, m.file.name);
+                if (m.file.reviewing) {
+                    Ui.toast0(ChatActivity.this, "图片审核中，稍后自动放行或由官方处置");
+                    return;
+                }
+                previewFile(m);
             }
         });
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dlp.topMargin = Ui.dp(7);
-        c.addView(dl, dlp);
-        return c;
+        return card;
+    }
+
+    /** 附件预览：图片大图 / 视频播放器 / 其它文件信息，底部可直接下载 */
+    private void previewFile(final Api.Message m) {
+        if (m.file == null) return;
+        if (m.file.deleted) { Ui.toast0(this, "文件已被删除"); return; }
+        LinearLayout body = Ui.col(this);
+        if (m.file.isImage) {
+            final ImageView iv = new ImageView(this);
+            iv.setAdjustViewBounds(true);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            body.addView(iv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(300)));
+            new AvatarLoader(api, 1400, false).load(m.file.url, new AvatarLoader.Callback() {
+                public void onLoaded(String p, Bitmap bmp) {
+                    if (bmp == null) return;
+                    iv.setImageBitmap(bmp);
+                }
+            });
+        } else if (m.file.isVideo) {
+            VideoView vv = new VideoView(this);
+            MediaController mc = new MediaController(this);
+            vv.setMediaController(mc);
+            mc.setAnchorView(vv);
+            vv.setVideoURI(android.net.Uri.parse(api.base() + m.file.url));
+            body.addView(vv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(220)));
+            vv.start();
+        } else {
+            TextView ic = Ui.text(this, m.file.isImage ? "▦" : "▤", 46, Ui.fg2);
+            ic.setGravity(Gravity.CENTER);
+            ic.setPadding(0, Ui.dp(18), 0, Ui.dp(12));
+            body.addView(ic);
+        }
+        body.addView(Ui.gap(this, 8));
+        body.addView(Ui.text(this, m.file.name, 13.5f, Ui.fg));
+        body.addView(Ui.text(this, sizeText(m.file.size), 11.5f, Ui.fg3));
+        Dlg.base(this, "预览", body, "下载", new Dlg.OnOk() {
+            public void run() {
+                Downloads.save(ChatActivity.this, api, prefs, m.file.dlUrl, m.file.name);
+            }
+        }, "关闭");
     }
 
     /* ---------------- 操作 ---------------- */

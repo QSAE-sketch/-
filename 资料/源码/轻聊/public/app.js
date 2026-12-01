@@ -2684,7 +2684,7 @@
       rec.textContent = '该消息已被撤回';
       bub.appendChild(rec);
     } else if (m.kind === 'file' && m.file) {
-      bub.appendChild(fileNode(m.file));
+      bub.appendChild(fileNode(m.file, m.id));
     } else {
       var txt = document.createElement('div');
       txt.className = 'txt';
@@ -3267,76 +3267,179 @@
     }, true);
   }
 
-  function fileNode(f) {
-    var box = document.createElement('div');
-    if (f.isImage) {
-      var iw = document.createElement('div');
-      iw.className = 'imgwrap';
-      var im = document.createElement('img');
-      im.src = f.url;
-      im.alt = f.name;
-      im.loading = 'lazy';
-      im.onerror = function () { iw.innerHTML = ''; iw.appendChild(plainFile(f)); };
-      iw.appendChild(im);
-      box.appendChild(iw);
-      var cap = document.createElement('div');
-      cap.className = 'filecard';
-      cap.appendChild(plainFile(f));
-      box.appendChild(cap);
-      return box;
-    }
-    if (f.isVideo) {
-      var v = document.createElement('video');
-      v.src = f.url;
-      v.controls = true;
-      v.preload = 'none';
-      v.style.maxWidth = '100%';
-      v.style.borderRadius = '6px';
-      v.style.display = 'block';
-      box.appendChild(v);
-      var vc = document.createElement('div');
-      vc.className = 'filecard';
-      vc.appendChild(plainFile(f));
-      box.appendChild(vc);
-      return box;
-    }
-    box.className = 'filecard';
-    box.appendChild(plainFile(f));
-    return box;
+  /* 附件统一成「小文件卡」：
+     图片 / 视频 / 文件都不在聊天里铺开占满屏幕，只显示一行小卡片（缩略图 + 名字 + 大小），
+     点一下才弹出预览窗口 —— 图片看图、视频直接播、音频放声音、其它给下载。
+     文件夹沿用网盘的做法：点进去看清单，不再二次弹层。 */
+  function fileKindLabel(f) {
+    if (f.isImage) return '图片';
+    if (f.isVideo) return '视频';
+    if (/^audio\//i.test(f.mime || '')) return '音频';
+    return '文件';
   }
 
-  function plainFile(f) {
-    var fc = document.createElement('div');
-    fc.className = 'filecard';
-    var ic = document.createElement('span');
-    ic.className = 'fi';
-    ic.textContent = '文档';
-    fc.appendChild(ic);
+  function fileTypeIcon(f) {
+    if (f.isVideo) return '▶';
+    if (f.isImage) return '▦';
+    if (/^audio\//i.test(f.mime || '')) return '♫';
+    return '▤';
+  }
+
+  function fileNode(f, msgId) {
+    var card = document.createElement('div');
+    card.className = 'fcard' + (f.deleted ? ' gone' : '');
+
+    var blocked = !!f.reviewing;
+    var th = document.createElement('div');
+    th.className = 'fthumb';
+    if (f.isImage && !f.deleted && !blocked) {
+      var im = document.createElement('img');
+      im.src = f.url;
+      im.alt = '';
+      im.loading = 'lazy';
+      im.onerror = function () {
+        th.className = 'fthumb ftype';
+        th.textContent = '▦';
+      };
+      th.appendChild(im);
+    } else {
+      th.className = 'fthumb ftype';
+      th.textContent = fileTypeIcon(f);
+    }
+    card.appendChild(th);
+
     var info = document.createElement('div');
-    var a = document.createElement('a');
-    a.href = f.url;
-    a.target = '_blank';
-    a.rel = 'noopener';
-    a.className = 'fn';
-    a.textContent = f.name;
-    info.appendChild(a);
-    var s = document.createElement('div');
-    s.className = 'fs';
-    s.textContent = fmtSize(f.size);
-    info.appendChild(s);
-    fc.appendChild(info);
-    if (f.state === 'ready') {
+    info.className = 'finfo';
+    var nm = document.createElement('div');
+    nm.className = 'fname';
+    nm.textContent = f.name;
+    info.appendChild(nm);
+    var sub = document.createElement('div');
+    sub.className = 'fsub';
+    sub.textContent = fileKindLabel(f) + ' · ' + fmtSize(f.size) +
+      (f.state === 'ready' ? '' : ' · 上传中') +
+      (blocked ? ' · 审核中' : '') +
+      (f.reportPending ? ' · 举报观察期' : '');
+    info.appendChild(sub);
+    card.appendChild(info);
+
+    var go = document.createElement('span');
+    go.className = 'fgo';
+    go.textContent = f.deleted ? '' : '›';
+    card.appendChild(go);
+
+    card.onclick = function (e) {
+      if (e && e.preventDefault) e.preventDefault();
+      if (e && e.stopPropagation) e.stopPropagation();
+      if (S.selMode) { if (msgId) togglePick(msgId); return; }
+      if (f.deleted) { toast('文件已被删除'); return; }
+      if (blocked) { toast('图片审核中，稍后自动放行或由官方处置'); return; }
+      openFilePreview(f);
+    };
+    return card;
+  }
+
+  /* ---------------- 附件预览浮层（图片 / 视频 / 音频 / 文件详情） ---------------- */
+
+  function openFilePreview(f) {
+    closeFilePreview();
+    var layer = document.createElement('div');
+    layer.className = 'pv-layer';
+    layer.id = 'pvLayer';
+
+    var bar = document.createElement('div');
+    bar.className = 'pv-bar';
+    var ttl = document.createElement('div');
+    ttl.className = 'pv-title';
+    ttl.textContent = f.name;
+    bar.appendChild(ttl);
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'pv-x';
+    x.textContent = '✕';
+    x.onclick = closeFilePreview;
+    bar.appendChild(x);
+    layer.appendChild(bar);
+
+    var stage = document.createElement('div');
+    stage.className = 'pv-stage';
+    if (f.isImage) {
+      var im = document.createElement('img');
+      im.className = 'pv-img';
+      im.src = f.url;
+      im.alt = f.name;
+      im.onclick = function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        if (stage.className.indexOf('zoom') < 0) stage.className += ' zoom';
+        else stage.className = 'pv-stage';
+      };
+      stage.appendChild(im);
+    } else if (f.isVideo) {
+      var v = document.createElement('video');
+      v.className = 'pv-video';
+      v.src = f.url;
+      v.controls = true;
+      v.autoplay = true;
+      v.setAttribute('playsinline', '');
+      v.setAttribute('webkit-playsinline', '');
+      v.setAttribute('preload', 'metadata');
+      stage.appendChild(v);
+    } else if (/^audio\//i.test(f.mime || '')) {
+      var au = document.createElement('audio');
+      au.className = 'pv-audio';
+      au.src = f.url;
+      au.controls = true;
+      stage.appendChild(au);
+    } else {
+      var ic = document.createElement('div');
+      ic.className = 'pv-icon';
+      ic.textContent = fileTypeIcon(f);
+      stage.appendChild(ic);
+    }
+    layer.appendChild(stage);
+
+    var foot = document.createElement('div');
+    foot.className = 'pv-foot';
+    var meta = document.createElement('span');
+    meta.className = 'pv-meta';
+    meta.textContent = fileKindLabel(f) + ' · ' + fmtSize(f.size);
+    foot.appendChild(meta);
+    if (f.state === 'ready' && !f.reportPending) {
       var dl = document.createElement('button');
-      dl.className = 'btn small primary';
+      dl.type = 'button';
+      dl.className = 'btn primary small';
       dl.textContent = '下载';
       dl.onclick = function (e) {
-        if (e && e.preventDefault) e.preventDefault();
         if (e && e.stopPropagation) e.stopPropagation();
         downloadFile(f);
       };
-      fc.appendChild(dl);
+      foot.appendChild(dl);
+      var op = document.createElement('button');
+      op.type = 'button';
+      op.className = 'btn ghost small';
+      op.textContent = '新窗口';
+      op.onclick = function (e) {
+        if (e && e.stopPropagation) e.stopPropagation();
+        window.open(f.url, '_blank');
+      };
+      foot.appendChild(op);
     }
-    return fc;
+    layer.appendChild(foot);
+
+    layer.onclick = function (e) { if (e && e.target === layer) closeFilePreview(); };
+    document.body.appendChild(layer);
+    document.addEventListener('keydown', pvOnKey, false);
+  }
+
+  function pvOnKey(e) {
+    if (!e) return;
+    if (e.keyCode === 27 || e.key === 'Escape') closeFilePreview();
+  }
+
+  function closeFilePreview() {
+    var l = $('pvLayer');
+    if (l && l.parentNode) l.parentNode.removeChild(l);
+    document.removeEventListener('keydown', pvOnKey, false);
   }
 
   function scrollBottom() {

@@ -1002,3 +1002,52 @@ html[data-theme="dark"] .fb-tag.warn { color: #f5a35c; }
 .ban-chip { display: inline-block; margin-top: 12px; padding: 6px 14px; border-radius: 999px;
   background: var(--danger-soft, rgba(231,76,60,.12)); color: var(--danger); font-size: 13px; font-weight: var(--fw-semibold); }
 .ban-note { font-size: 12px; color: var(--fg-3); line-height: 1.8; margin: 16px 0 22px; text-align: left; }
+
+/* ================= 聊天附件：小文件卡 + 点击预览浮层 ================= */
+
+/* 气泡里只放一行小卡片，不再铺开大图/大播放器 */
+.fcard {
+  display: flex; align-items: center; gap: 9px;
+  max-width: 260px; padding: 3px 0; cursor: pointer;
+}
+.fcard .fthumb {
+  flex: 0 0 38px; width: 38px; height: 38px; border-radius: 8px; overflow: hidden;
+  background: rgba(127, 127, 127, .18);
+  display: flex; align-items: center; justify-content: center;
+}
+.fcard .fthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fcard .fthumb.ftype { font-size: 18px; opacity: .85; }
+.fcard .finfo { flex: 1; min-width: 0; }
+.fcard .fname { font-size: 13.5px; word-break: break-all; line-height: 1.35; }
+.fcard .fsub { font-size: 11px; color: var(--bubble-meta); margin-top: 2px; }
+.fcard .fgo { flex: 0 0 auto; font-size: 17px; opacity: .45; }
+.fcard.gone { opacity: .5; }
+
+/* 预览浮层：整屏压暗，图片/视频居中，点空白处或 ✕ 关闭 */
+.pv-layer {
+  position: fixed; left: 0; top: 0; right: 0; bottom: 0; z-index: 80;
+  background: rgba(0, 0, 0, .88); color: #f2f2f2;
+  display: flex; flex-direction: column;
+  padding: calc(6px + env(safe-area-inset-top, 0)) 6px calc(6px + env(safe-area-inset-bottom, 0));
+}
+.pv-bar { display: flex; align-items: center; padding: 4px 6px 8px; flex: 0 0 auto; }
+.pv-title {
+  flex: 1; min-width: 0; font-size: 13px; color: #e8e8e8;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 10px;
+}
+.pv-x {
+  flex: 0 0 auto; width: 32px; height: 32px; border-radius: 50%; border: 0;
+  background: rgba(255, 255, 255, .14); color: #fff; font-size: 15px; line-height: 1;
+}
+.pv-stage { flex: 1; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pv-stage.zoom { overflow: auto; display: block; }
+.pv-img { max-width: 96%; max-height: 100%; border-radius: 8px; display: block; margin: auto; }
+.pv-stage.zoom .pv-img { max-width: none; max-height: none; margin: 0; }
+.pv-video { max-width: 96%; max-height: 100%; border-radius: 8px; background: #000; }
+.pv-audio { width: 92%; }
+.pv-icon { font-size: 54px; color: rgba(255, 255, 255, .6); }
+.pv-foot {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 8px;
+  padding: 10px 8px 4px; flex-wrap: wrap;
+}
+.pv-meta { flex: 1; min-width: 120px; font-size: 12px; color: rgba(255, 255, 255, .62); }

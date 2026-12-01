@@ -241,7 +241,7 @@ public class Api {
     public static class MsgFile {
         public String id = "", name = "", mime = "", url = "", dlUrl = "";
         public long size;
-        public boolean isImage, isVideo, deleted;
+        public boolean isImage, isVideo, deleted, reviewing, reportPending;
     }
 
     public static class Message {
@@ -327,6 +327,9 @@ public class Api {
             mf.isImage = f.optBoolean("isImage", false);
             mf.isVideo = f.optBoolean("isVideo", false);
             mf.deleted = f.optBoolean("deleted", false);
+            // 小模型审核中（图片不可查看）/ 被举报观察期（可看不可下载）
+            mf.reviewing = f.optBoolean("reviewing", false);
+            mf.reportPending = f.optBoolean("reportPending", false);
             m.file = mf;
         }
         return m;
