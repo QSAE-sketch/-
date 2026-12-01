@@ -15,4 +15,5 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "QingLiao"
+// workspace-migrated 2026-12-01: 强制刷新脚本编译缓存
 include ':app'

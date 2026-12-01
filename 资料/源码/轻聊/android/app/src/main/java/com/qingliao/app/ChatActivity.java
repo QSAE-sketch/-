@@ -372,10 +372,10 @@ public class ChatActivity extends Activity {
 
         col.addView(bubble);
 
-        bubble.setOnLongClickListener(new View.OnLongClickListener() {
-            public boolean onLongClick(View v) {
+        // 与网页端一致：点一下消息就弹出操作面板（原来要长按，太难发现）
+        bubble.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
                 messageMenu(m);
-                return true;
             }
         });
         return row;

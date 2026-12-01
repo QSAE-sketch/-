@@ -182,7 +182,16 @@ function createDb(store) {
     },
     publicRoom() {
       const rooms = this.byIdx('rooms', 'k1', ROOM_PUBLIC);
-      if (rooms[0]) return rooms[0];
+      if (rooms.length) {
+        // 历史遗留可能有多条 public 房间（测试/迁移时用系统权限建的）。
+        // 主页只认「没被解散、成员最多」的那条，避免把解散的或只有 1 人的空厅顶上去。
+        // 成员数相同再按创建时间取新的；全部解散时退而求其次取最新的一条。
+        const membersOf = (r) => this.byIdx('members', 'k1', r.id).length;
+        const alive = rooms.filter((r) => !r.dissolved);
+        const pool = alive.length ? alive : rooms;
+        pool.sort((a, b) => membersOf(b) - membersOf(a) || (b.createdAt || 0) - (a.createdAt || 0));
+        return pool[0];
+      }
       const doc = this.createRoom(ROOM_PUBLIC, '公共聊天室', null, null);
       doc.kind = ROOM_PUBLIC;
       return this.put('rooms', doc);

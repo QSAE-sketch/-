@@ -652,3 +652,5 @@ code-generator → code-to-website → html-to-windows-exe → desktop-to-remote
   网盘页的存储空间卡与上传配额校验保留；同时去掉进页面时为该卡补拉配额的冗余请求；
   全量 900/0；已发布 3.1.6 code 43 并线上验证（/app.js 已无该文案，网盘卡仍在）；
   安卓端本就没有此卡片，APK 无需改动（仍为 v3.1.5）
+
+· 2026-12-01 轻聊 v3.1.8：修公共聊天室选错/误解散（publicRoom 改为选未解散且成员最多的房间），线上 2 人空厅标记解散、保留 4 人正主；APK 消息操作从长按改点一下弹出（与网页一致）；源码工作目录从 D 盘根目录迁回工作空间 chatapp；APK code45 放 Downloads 与 游戏成果/轻聊/

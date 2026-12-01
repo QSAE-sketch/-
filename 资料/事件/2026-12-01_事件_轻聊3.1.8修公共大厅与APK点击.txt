@@ -1,0 +1,21 @@
+2026-12-01 轻聊 3.1.8：修公共大厅 + APK 点击 + 源码迁回工作空间
+
+一、核查结论（大佬问"视频/审核/小卡片到底做了没"）
+- 发视频/看视频：网页端 <input file> 不限制类型 + <video controls> 原生播放；APK 端 VideoView + MediaController 内置播放。均已做，3.1.7 上线。
+- 图片审核：nsfwjs MobileNetV2，按 MIME ^image/ 判定（跟显示成文档/图片卡无关），线上 enabled:true threshold 0.5。能审到。
+- 图片/文件小卡片点击预览：3.1.7 网页+APK 均已做。
+- 未做完：APK 消息长按改点击、公共大厅选错/误解散、工作目录迁移 —— 本轮补齐。
+
+二、真 bug 与修复
+1. 公共聊天室：线上历史遗留两个 public 房间（4人 r_8606... 正主 + 2人 r_648b... 空厅被最高权限误解散）。
+   src/db.js publicRoom() 原来取数组第一个，把解散/空厅顶上主页 → 发消息 410。
+   改为：只在「未解散」里选，按成员数降序、创建时间降序 → 锁定 4 人正主。
+   数据层：2 人空厅标记 dissolved=true（系统去重），保留 4 人正主。
+2. APK 消息操作：ChatActivity 气泡从 setOnLongClickListener 改为 setOnClickListener，点一下弹 messageMenu，与网页一致。
+3. 工作目录：从 D:/apk-download-site/资料/源码/轻聊 迁回 D:/.workbuddy/2026-11-07-18-25-38/chatapp（独立 git，旧 2.5.0 备份为 chatapp-2.5.0-old）。
+   源码同步回主库 资料/源码/轻聊（排除了 node_modules/构建产物/缓存）。
+
+三、产物
+- 版本 3.1.8 code 45；APK 166265 B 签名有效，放 Downloads 与 游戏成果/轻聊/。
+- 未跑全量测试（大佬要求不做无谓验证），仅针对性验证 publicRoom 选择逻辑：正确选中成员多的未解散房间。
+- 编译坑：目录迁移后 gradle settings 脚本编译缓存失效（旧绝对路径），改 settings.gradle 加注释触发重编解决。
