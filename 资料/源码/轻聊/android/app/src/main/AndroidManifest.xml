@@ -49,6 +49,13 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <!-- 视频播放（内置 ijkplayer，兼容低版本系统） -->
+        <activity
+            android:name=".VideoPlayerActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|density|fontScale"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+
         <!-- 设置 -->
         <activity
             android:name=".SettingsActivity"

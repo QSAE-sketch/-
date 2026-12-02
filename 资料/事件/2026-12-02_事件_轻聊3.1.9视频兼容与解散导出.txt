@@ -1,0 +1,29 @@
+2026-12-02 轻聊 3.1.9：低版本视频播放 + 解散保留期自选 + 导出聊天记录
+
+一、大佬诉求
+- "APK 的视频你确定低版本设备能看吗？都让你参考哔哩终端" → 原 VideoView 依赖系统解码器，Android 5.x 遇 MKV/HEVC/FLV 播不了。
+- "为什么解散一定要等 5 天？房主自己选，最小 1 小时，最多 5 天" + "解散后多一个导出聊天记录的东西"。
+
+二、改动
+1. APK 播放（参考哔哩终端同款 ijkplayer 方案）
+   - 引入 ijkplayer-java 27 个 Java 文件 + armeabi-v7a / x86 的 libijkffmpeg/libijksdl/libijkplayer.so（自带 FFmpeg 解码，不依赖设备系统解码器）。
+   - 自写 VideoPlayerActivity：SurfaceView + IjkMediaPlayer（软解、关 OpenSLES、带 x-token/Cookie 请求头）+ 播放/暂停/进度条/时间/关闭；onPause 暂停、onDestroy 释放。
+   - ijk 初始化或解码失败自动回退系统 VideoView（URL 带 ?k= 访问令牌，无需额外鉴权），保证不会"点了没反应"。
+   - ChatActivity 视频小卡点击 → 预览弹窗 → "播放视频"进独立播放页；预览里另留"下载文件"。
+2. 解散保留期自选
+   - server.js：clampRetention() 把房主显式传入时长钳到 [1 小时, 5 天]；dissolveRoom 记录 room.retentionMs / room.retainUntil，不再写死 5 天；系统通知写明实际时长。
+   - 不传时长时沿用缺省（老客户端兼容，自动化测试可用极短值）；注意避免"接口钳一次 + dissolveRoom 再钳一次"把短保留期抬到 1 小时。
+   - 房间信息/成员面板/消息接口均下发 retentionMs / retentionHours / retainUntil / canExport。
+   - 网页解散弹窗加保留时长下拉（1/6/12 小时、1/3/5 天，默认 1 天）；APK RoomsPage 加 Spinner 同样 6 档。
+3. 导出聊天记录
+   - 新增 GET /api/rooms/:id/export（纯文本，含房间名/导出时间/条数/保留到期时间 + 全部消息，发送者用房间内昵称，附件标注文件名）；仅房间成员或系统权限，围观者 403；解散后只读仍可导出，保留期结束数据清除。
+   - 网页：composer 区"导出记录"按钮 + 成员面板入口，XHR blob 下载。
+   - APK：ChatActivity 解散提示下方"导出聊天记录（txt）"，走系统 DownloadManager（带 x-token/Cookie）。
+   - 坑：Content-Disposition 的 filename= 只能放纯 ASCII，中文必须放 RFC5987 filename*（百分号编码），否则 Node 报 500。
+
+三、产物与验证
+- 版本 3.1.9 code 46；APK 5444131 B（含 12MB 未压缩 so，打包后 5.4MB），versionCode46/versionName3.1.9，签名有效。
+- 全量测试 906/0（新增 6 条：1 小时生效、上限 120h、下限 1h、导出内容/类型、非成员 403、消息接口字段）。
+- 线上已部署验证：3.1.9 code46，审核 enabled:true，公共大厅仍指向 4 人正主 r_8606...。
+- 源码工作目录：D:/.workbuddy/2026-11-07-18-25-38/chatapp（独立 git）。
+- Git 推送遇 502（网络），本地 commit 已完成，待网络恢复补推。

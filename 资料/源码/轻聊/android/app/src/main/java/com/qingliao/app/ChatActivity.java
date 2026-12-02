@@ -55,6 +55,8 @@ public class ChatActivity extends Activity {
     private boolean canPost = true;
     private boolean muted = false;
     private boolean dissolved = false;
+    private boolean canExport = false;
+    private long retainUntil = 0;
     private boolean loading = false;
     private boolean paused = false;
     private boolean atBottom = true;
@@ -223,6 +225,8 @@ public class ChatActivity extends Activity {
         canPost = p.canPost;
         muted = p.muted;
         dissolved = p.dissolved;
+        canExport = p.canExport;
+        retainUntil = p.retainUntil;
         if (initial) {
             messages.clear();
             messages.addAll(p.messages);
@@ -297,10 +301,27 @@ public class ChatActivity extends Activity {
             list.addView(bubbleRow(m));
         }
         if (dissolved) {
-            TextView t = Ui.text(this, "该房间已解散，仅可查看历史消息", 12, Ui.danger);
+            String tip = "该房间已解散，仅可查看历史消息";
+            if (retainUntil > 0) {
+                tip += "，记录保留至 " + new java.text.SimpleDateFormat("MM-dd HH:mm",
+                        java.util.Locale.getDefault()).format(new java.util.Date(retainUntil));
+            }
+            TextView t = Ui.text(this, tip, 12, Ui.danger);
             t.setGravity(Gravity.CENTER);
-            t.setPadding(0, Ui.dp(10), 0, Ui.dp(10));
+            t.setPadding(0, Ui.dp(10), 0, Ui.dp(6));
             list.addView(t);
+            if (canExport) {
+                TextView ex = Ui.text(this, "导出聊天记录（txt）", 13, Ui.accent);
+                ex.setGravity(Gravity.CENTER);
+                ex.setPadding(0, Ui.dp(6), 0, Ui.dp(10));
+                ex.setOnClickListener(new View.OnClickListener() {
+                    public void onClick(View v) {
+                        Downloads.save(ChatActivity.this, api, prefs,
+                                api.exportUrl(roomId), roomName + "-聊天记录.txt");
+                    }
+                });
+                list.addView(ex);
+            }
         } else if (!canPost) {
             TextView t = Ui.text(this, muted ? "你已被禁言，暂时不能发言" : "加入房间后即可发言",
                     12, Ui.fg3);
@@ -458,14 +479,20 @@ public class ChatActivity extends Activity {
                 }
             });
         } else if (m.file.isVideo) {
-            VideoView vv = new VideoView(this);
-            MediaController mc = new MediaController(this);
-            vv.setMediaController(mc);
-            mc.setAnchorView(vv);
-            vv.setVideoURI(android.net.Uri.parse(api.base() + m.file.url));
-            body.addView(vv, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(220)));
-            vv.start();
+            TextView play = Ui.text(this, "▶", 46, Ui.accent);
+            play.setGravity(Gravity.CENTER);
+            play.setPadding(0, Ui.dp(16), 0, Ui.dp(8));
+            body.addView(play, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            body.addView(Ui.text(this, "点「播放视频」用内置播放器打开（兼容低版本系统）", 12f, Ui.fg3));
+            TextView dl = Ui.text(this, "下载文件", 13.5f, Ui.accent);
+            dl.setPadding(0, Ui.dp(8), 0, Ui.dp(4));
+            dl.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    Downloads.save(ChatActivity.this, api, prefs, m.file.dlUrl, m.file.name);
+                }
+            });
+            body.addView(dl);
         } else {
             TextView ic = Ui.text(this, m.file.isImage ? "▦" : "▤", 46, Ui.fg2);
             ic.setGravity(Gravity.CENTER);
@@ -475,9 +502,16 @@ public class ChatActivity extends Activity {
         body.addView(Ui.gap(this, 8));
         body.addView(Ui.text(this, m.file.name, 13.5f, Ui.fg));
         body.addView(Ui.text(this, sizeText(m.file.size), 11.5f, Ui.fg3));
-        Dlg.base(this, "预览", body, "下载", new Dlg.OnOk() {
+        Dlg.base(this, "预览", body, m.file.isVideo ? "播放视频" : "下载", new Dlg.OnOk() {
             public void run() {
-                Downloads.save(ChatActivity.this, api, prefs, m.file.dlUrl, m.file.name);
+                if (m.file.isVideo) {
+                    Intent it = new Intent(ChatActivity.this, VideoPlayerActivity.class);
+                    it.putExtra(VideoPlayerActivity.EXTRA_URL, api.base() + m.file.url);
+                    it.putExtra(VideoPlayerActivity.EXTRA_NAME, m.file.name);
+                    startActivity(it);
+                } else {
+                    Downloads.save(ChatActivity.this, api, prefs, m.file.dlUrl, m.file.name);
+                }
             }
         }, "关闭");
     }

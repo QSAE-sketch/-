@@ -3534,10 +3534,18 @@
     var file = $('fileBtn');
     if (send) send.disabled = blocked;
     if (file) file.disabled = blocked;
+    // 已解散房间：发送/附件位置换成「导出记录」，保留期结束前随时可导出
+    var ex = $('exportBtn');
+    if (ex) {
+      if (S.room.dissolved && S.room.canExport !== false) ex.classList.remove('hide');
+      else ex.classList.add('hide');
+    }
   }
   /* ---------------- 发送消息 ---------------- */
 
   $('sendBtn').onclick = sendText;
+  var exportBtn = $('exportBtn');
+  if (exportBtn) exportBtn.onclick = doExportHistory;
   $('msgInput').onkeydown = function (e) { if (e.keyCode === 13) { e.preventDefault(); sendText(); } };
 
   function sendText() {
@@ -3820,9 +3828,18 @@
       if (data.dissolved) {
         var dtip = document.createElement('div');
         dtip.className = 'dissolved-tip';
-        dtip.textContent = '该群已解散，仅可查看历史消息与解散通知';
+        dtip.textContent = '该群已解散，仅可查看历史消息与解散通知' +
+          (data.retainUntil ? '，聊天记录保留至 ' + fmtTime(data.retainUntil) : '');
         if (list.insertBefore) list.insertBefore(dtip, list.firstChild);
         else list.appendChild(dtip);
+        if (data.canExport !== false) {
+          var exp = document.createElement('div');
+          exp.className = 'act';
+          exp.id = 'exportHistory';
+          exp.textContent = '导出聊天记录（txt）';
+          exp.onclick = doExportHistory;
+          list.appendChild(exp);
+        }
       }
       openModal('成员管理（' + data.members.length + '人）', list, function () { return true; }, '关闭');
     });
@@ -3976,14 +3993,54 @@
     var tip = (isPublic
       ? '这是公共大厅，解散后全体成员都将只能查看历史消息，且不可恢复。'
       : '解散后「' + name + '」将停用，仅保留历史消息与解散通知，且不可恢复。');
-    askInput('解散群聊', tip + '<br>请输入房间名「' + esc(name) + '」以确认解散：', '', function (typed) {
+    var opts = [[1, '1 小时'], [6, '6 小时'], [12, '12 小时'], [24, '1 天'], [72, '3 天'], [120, '5 天']];
+    var sel = '<div class="ask-text">聊天记录保留时间：' +
+      '<select id="dissolveRetention" class="ask-field">' +
+      opts.map(function (o) {
+        return '<option value="' + o[0] + '"' + (o[0] === 24 ? ' selected' : '') + '>' + o[1] + '</option>';
+      }).join('') + '</select></div>';
+    askInput('解散群聊', tip + sel + '<br>请输入房间名「' + esc(name) + '」以确认解散：', '', function (typed) {
       if (String(typed).trim() !== name) { toast('房间名不符，已取消解散'); return false; }
-      api('POST', '/api/rooms/' + roomId + '/dissolve', { confirm: true }, function (err) {
-        if (err) { toast('解散失败：' + (err.message || err)); return; }
-        toast('已解散。成员仍可进入查看历史消息与解散通知');
-        refreshRoomAfterChange();
-      });
+      var pick = $('dissolveRetention');
+      var hours = pick ? Number(pick.value) : 24;
+      if (!isFinite(hours) || hours < 1) hours = 1;
+      if (hours > 120) hours = 120;
+      api('POST', '/api/rooms/' + roomId + '/dissolve',
+        { confirm: true, retentionHours: hours }, function (err) {
+          if (err) { toast('解散失败：' + (err.message || err)); return; }
+          toast('已解散。成员仍可查看历史、导出聊天记录，' + hours + ' 小时后自动删除');
+          refreshRoomAfterChange();
+        });
     }, '解散');
+  }
+
+  /** 导出聊天记录（已解散房间仍可导出，直到保留期结束） */
+  function doExportHistory() {
+    if (!S.room) return;
+    var id = S.room.id;
+    var nm = roomNameById(id) || '聊天记录';
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/rooms/' + encodeURIComponent(id) + '/export', true);
+    xhr.timeout = 60000;
+    xhr.responseType = 'blob';
+    if (S.token) xhr.setRequestHeader('X-Token', S.token);
+    xhr.onload = function () {
+      if (xhr.status < 200 || xhr.status >= 300) { toast('导出失败(' + xhr.status + ')'); return; }
+      try {
+        var url = URL.createObjectURL(xhr.response);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = nm + '-聊天记录.txt';
+        if (document.body.appendChild) document.body.appendChild(a);
+        if (a.click) a.click();
+        if (document.body.removeChild) document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 3000);
+        toast('聊天记录已导出');
+      } catch (e) { toast('导出失败：' + e.message); }
+    };
+    xhr.onerror = function () { toast('导出失败：网络错误'); };
+    xhr.ontimeout = function () { toast('导出失败：超时'); };
+    xhr.send();
   }
 
   /** 系统权限：清空本房间全部消息（房间本身保留，不产生解散通知） */

@@ -319,28 +319,41 @@ public class RoomsPage extends Page {
     }
 
     private void dissolve(final Api.Room r) {
-        Dlg.confirm(act, "解散房间", "解散后「" + r.name + "」及其中消息、文件都会被删除，无法恢复。", "解散",
-                new Dlg.OnOk() {
+        LinearLayout body = Ui.col(act);
+        body.addView(Ui.text(act, "解散后「" + r.name + "」将停用，仅保留历史消息供查看与导出。", 13.5f, Ui.fg2));
+        body.addView(Ui.gap(act, 8));
+        body.addView(Ui.text(act, "聊天记录保留时间（房主自选，1 小时～5 天）：", 13.5f, Ui.fg));
+        final String[] labels = { "1 小时", "6 小时", "12 小时", "1 天", "3 天", "5 天" };
+        final int[] hours = { 1, 6, 12, 24, 72, 120 };
+        final android.widget.Spinner sp = new android.widget.Spinner(act);
+        android.widget.ArrayAdapter<String> ad = new android.widget.ArrayAdapter<String>(
+                act, android.R.layout.simple_spinner_item, labels);
+        ad.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(ad);
+        sp.setSelection(3); // 默认 1 天，不再一律 5 天
+        body.addView(sp);
+        Dlg.base(act, "解散房间", body, "解散", new Dlg.OnOk() {
+            public void run() {
+                final int h = hours[sp.getSelectedItemPosition()];
+                act.runBg(new Runnable() {
                     public void run() {
-                        act.runBg(new Runnable() {
-                            public void run() {
-                                try {
-                                    act.api().dissolveRoom(r.id);
-                                    act.ui(new Runnable() {
-                                        public void run() {
-                                            act.toast("已解散");
-                                            load();
-                                        }
-                                    });
-                                } catch (final Api.ApiException e) {
-                                    act.ui(new Runnable() {
-                                        public void run() { act.toast(e.getMessage()); }
-                                    });
+                        try {
+                            act.api().dissolveRoom(r.id, h);
+                            act.ui(new Runnable() {
+                                public void run() {
+                                    act.toast("已解散，" + h + " 小时后自动删除");
+                                    load();
                                 }
-                            }
-                        });
+                            });
+                        } catch (final Api.ApiException e) {
+                            act.ui(new Runnable() {
+                                public void run() { act.toast(e.getMessage()); }
+                            });
+                        }
                     }
                 });
+            }
+        }, "取消");
     }
 
     private void leave(final Api.Room r) {

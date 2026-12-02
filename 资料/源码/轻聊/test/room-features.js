@@ -287,6 +287,42 @@ async function uploadFile(token, roomId, payload, opts) {
   r = await req('POST', '/api/rooms/' + DR + '/dissolve', { confirm: true }, D1.token);
   check('重复解散被拒 410', r.status === 410, r.json);
 
+  /* ---------------- E2. 保留期自选 + 解散后导出聊天记录 ---------------- */
+  console.log('\n【E2】保留期自选（1 小时～5 天）/ 解散后导出聊天记录');
+  const T1 = await register('rt', '时长甲');
+  const T2 = await register('ru', '时长乙');
+  const TR = await createRoom(T1, '自选时长群');
+  await join(T2.token, TR);
+  await req('POST', '/api/rooms/' + TR + '/messages', { kind: 'text', content: '导出测试内容' }, T1.token);
+  r = await req('POST', '/api/rooms/' + TR + '/dissolve',
+    { confirm: true, retentionHours: 1 }, T1.token);
+  const left = (r.json && r.json.retainUntil || 0) - Date.now();
+  check('房主自选 1 小时保留期生效',
+    r.status === 200 && r.json.retentionHours === 1 && left > 3500000 && left <= 3600000,
+    { json: r.json, left });
+  r = await req('GET', '/api/rooms/' + TR + '/messages?since=0&limit=20', null, T2.token);
+  check('消息接口下发保留时长与导出权限',
+    r.json.retentionHours === 1 && r.json.canExport === true && r.json.retainUntil > Date.now(),
+    { h: r.json.retentionHours, e: r.json.canExport, u: r.json.retainUntil });
+  r = await req('GET', '/api/rooms/' + TR + '/export', null, T2.token);
+  check('成员可导出聊天记录（纯文本）',
+    r.status === 200 && /text\/plain/.test(r.headers['content-type'] || '') &&
+    r.text.indexOf('聊天记录导出') >= 0 && r.text.indexOf('导出测试内容') >= 0,
+    { status: r.status, head: r.text.slice(0, 120) });
+  const OUT = await register('rv', '围观者');
+  r = await req('GET', '/api/rooms/' + TR + '/export', null, OUT.token);
+  check('非成员不能导出聊天记录 403', r.status === 403, r.json);
+  const TR2 = await createRoom(T1, '超长时长群');
+  r = await req('POST', '/api/rooms/' + TR2 + '/dissolve',
+    { confirm: true, retentionHours: 999 }, T1.token);
+  check('保留期上限钳到 5 天（120 小时）',
+    r.status === 200 && r.json.retentionHours === 120, r.json);
+  const TR3 = await createRoom(T1, '过短时长群');
+  r = await req('POST', '/api/rooms/' + TR3 + '/dissolve',
+    { confirm: true, retentionHours: 0 }, T1.token);
+  check('保留期下限钳到 1 小时',
+    r.status === 200 && r.json.retentionHours === 1, r.json);
+
   /* ---------------- F. 不影响其它用户 / 房间 ---------------- */
   console.log('\n【F】不影响其它用户与其它房间');
   r = await req('GET', '/api/me', null, B.token);

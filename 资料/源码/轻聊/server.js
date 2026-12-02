@@ -49,10 +49,45 @@ const USER_QUOTA_BYTES = Number(process.env.USER_QUOTA_BYTES) > 0
   ? Number(process.env.USER_QUOTA_BYTES)
   : 2 * 1024 * 1024 * 1024;
 
-/** 解散后的保留期（默认 5 天），到期自动连数据一起彻底删除 */
+/**
+ * 解散后的保留期：由房主自选，最短 1 小时、最长 5 天。
+ * 老客户端不传时长时沿用环境配置（缺省 5 天），保证行为兼容。
+ */
+const DISSOLVE_MIN_MS = 3600 * 1000;
+const DISSOLVE_MAX_MS = 5 * 24 * 3600 * 1000;
+// 环境变量可覆盖缺省值（自动化测试会设成很短的值来验清理），不受 1 小时下限约束
 const DISSOLVE_RETENTION_MS = Number(process.env.DISSOLVE_RETENTION_MS) > 0
   ? Number(process.env.DISSOLVE_RETENTION_MS)
-  : 5 * 24 * 3600 * 1000;
+  : DISSOLVE_MAX_MS;
+
+/**
+ * 房主显式传入的时长归一到 [1 小时, 5 天]，兼容按小时或按毫秒传入；
+ * 不传则沿用缺省值（老客户端 / 自动化测试）。
+ */
+function clampRetention(hours, ms) {
+  let v = Number(ms);
+  if (!isFinite(v) || v <= 0) {
+    const h = Number(hours);
+    const supplied = hours !== undefined && hours !== null && hours !== '';
+    if (supplied && isFinite(h)) v = h > 0 ? h * 3600000 : DISSOLVE_MIN_MS;
+    else if (!supplied) return DISSOLVE_RETENTION_MS;
+    else return DISSOLVE_MIN_MS;
+  }
+  return Math.min(DISSOLVE_MAX_MS, Math.max(DISSOLVE_MIN_MS, Math.round(v)));
+}
+
+/** 读取房间实际保留时长（历史房间可能没有该字段） */
+function roomRetentionMs(room) {
+  const v = room ? Number(room.retentionMs) : 0;
+  return isFinite(v) && v > 0 ? v : DISSOLVE_RETENTION_MS;
+}
+
+function retentionLabel(ms) {
+  const h = Math.max(1, Math.round(ms / 3600000));
+  if (h < 24) return h + ' 小时';
+  const d = Math.round((h / 24) * 10) / 10;
+  return d + ' 天';
+}
 
 /**
  * 云网盘：**内置于本站**，不是独立应用。
@@ -1497,7 +1532,15 @@ function roomBrief(room, userId, viewer) {
     dissolvedBy: room.dissolvedBy || null,
     // 保留到期时间：到期后后台任务会连消息/文件一起彻底删除
     retainUntil: roomRetainUntil(room),
-    retentionDays: Math.round(DISSOLVE_RETENTION_MS / 86400000),
+    // 房主解散时自选的保留时长（1 小时～5 天），老房间兜底为默认 5 天
+    retentionMs: room.dissolved ? roomRetentionMs(room) : 0,
+    retentionHours: room.dissolved
+      ? Math.round(roomRetentionMs(room) / 3600000) : 0,
+    retentionLabel: room.dissolved
+      ? retentionLabel(roomRetentionMs(room)) : '',
+    // 解散后仍可导出聊天记录（成员和系统权限）
+    canExport: !!room.dissolved &&
+      (master || db.isMember(room.id, userId)),
     // 当前账号能否解散：群主可解散自己的群；系统权限可解散任意群与公共大厅
     canDissolve: !room.dissolved && room.kind !== ROOM_DM &&
       (master || (room.kind === ROOM_GROUP && room.ownerId === userId)),
@@ -1664,6 +1707,10 @@ route('GET', '/api/rooms/:id/members', async (req, res, ctx) => {
     heirId: room.heirId || null,
     myRoomNickname: me && me.roomNickname ? me.roomNickname : '',
     dissolved: !!room.dissolved,
+    retainUntil: roomRetainUntil(room),
+    retentionHours: room.dissolved
+      ? Math.round(roomRetentionMs(room) / 3600000) : 0,
+    canExport: !!room.dissolved,
     // 解散能力：系统权限可解散任意房间（含公共大厅）；群主可解散自己的群
     canDissolve: !room.dissolved && room.kind !== ROOM_DM &&
       (perm.isMaster(ctx.user) || (room.kind === ROOM_GROUP && room.ownerId === ctx.user.id)),
@@ -1713,7 +1760,11 @@ route('GET', '/api/rooms/:id/messages', async (req, res, ctx) => {
     kind: room.kind,
     role: member ? member.role : null,
     roleName: member ? roleInfo(member.role).name : null,
-    dissolved: !!room.dissolved
+    dissolved: !!room.dissolved,
+    retainUntil: roomRetainUntil(room),
+    retentionHours: room.dissolved ? Math.round(roomRetentionMs(room) / 3600000) : 0,
+    canExport: !!room.dissolved &&
+      (perm.isMaster(ctx.user) || !!db.isMember(room.id, ctx.user.id))
   });
 });
 
@@ -2401,25 +2452,31 @@ route('POST', '/api/rooms/:id/transfer', async (req, res, ctx) => {
  * 停用而非物理删除：保留成员与历史消息，房间变成只读存档，
  * 这样「向成员发布系统通知」才有落点，成员随时能进去看到解散说明。
  */
-function dissolveRoom(room, actorId) {
+function dissolveRoom(room, actorId, retentionMs) {
   const name = roomDisplayName(room.id, actorId);
   const isPublic = room.kind === ROOM_PUBLIC;
+  // 调用方（解散接口）已按 1 小时～5 天归一；这里只兜底缺省值，不重复钳制
+  // 否则自动化测试用极短保留期时会被抬到 1 小时。
+  const given = Number(retentionMs);
+  const ms = isFinite(given) && given > 0 ? given : DISSOLVE_RETENTION_MS;
   room.dissolved = true;
   room.dissolvedAt = now();
   room.dissolvedBy = actorId;
   room.heirId = null;
-  // 保留期从解散那一刻起算，到期由后台清理任务连数据一起删掉
-  room.retainUntil = room.dissolvedAt + DISSOLVE_RETENTION_MS;
+  // 保留期由房主选定，从解散那一刻起算；到期由后台清理任务连数据一起删掉
+  room.retentionMs = ms;
+  room.retainUntil = room.dissolvedAt + ms;
   db.put('rooms', room);
-  const days = Math.max(1, Math.round(DISSOLVE_RETENTION_MS / 86400000));
-  postSystem(room.id, (isPublic ? '公共大厅已由' : '本群已由') + name + '解散，现仅可查看历史消息，' + days + ' 天后将自动彻底删除');
+  postSystem(room.id, (isPublic ? '公共大厅已由' : '本群已由') + name +
+    '解散，现仅可查看历史消息并导出聊天记录，' + retentionLabel(ms) + '后将自动彻底删除');
 }
 
 /* ---------------- 解散后的保留期与自动清理 ---------------- */
 
 function roomRetainUntil(room) {
   if (!room || !room.dissolved) return 0;
-  return room.retainUntil || ((room.dissolvedAt || 0) + DISSOLVE_RETENTION_MS);
+  if (room.retainUntil) return room.retainUntil;
+  return (room.dissolvedAt || 0) + roomRetentionMs(room);
 }
 
 /** 物理删除一个房间的全部数据（消息 → 文件字节 → 成员 → 房间本身） */
@@ -2533,11 +2590,71 @@ route('POST', '/api/rooms/:id/dissolve', async (req, res, ctx) => {
 
   const b = await readJson(req);
   if (b.confirm !== true) return fail(res, 400, '需要二次确认');
-  dissolveRoom(room, ctx.user.id);
+  // 房主自选保留期：retentionHours（小时）或 retentionMs（毫秒），1 小时～5 天
+  const retentionMs = clampRetention(b.retentionHours, b.retentionMs);
+  dissolveRoom(room, ctx.user.id, retentionMs);
   ok(res, {
     dissolved: true, master: master, kind: room.kind,
-    retainUntil: room.retainUntil, retentionDays: Math.round(DISSOLVE_RETENTION_MS / 86400000)
+    retainUntil: room.retainUntil,
+    retentionMs: room.retentionMs,
+    retentionHours: Math.round(room.retentionMs / 3600000),
+    retentionLabel: retentionLabel(room.retentionMs)
   });
+});
+
+/**
+ * 导出房间聊天记录（纯文本）。
+ * 已解散房间仍可导出，直到保留期结束数据被清理为止。
+ * 只给房间成员或系统权限，不会泄露给围观者。
+ */
+route('GET', '/api/rooms/:id/export', async (req, res, ctx) => {
+  const room = db.getRoom(ctx.params.id);
+  if (!room) return fail(res, 404, '房间不存在');
+  if (!canViewRoom(room, ctx.user, ctx.user._token)) return fail(res, 403, '需要输入房间密码');
+  if (room.kind !== ROOM_PUBLIC && !db.isMember(room.id, ctx.user.id) && !perm.isMaster(ctx.user)) {
+    return fail(res, 403, '仅房间成员可导出聊天记录');
+  }
+  const hidden = db.hiddenSet(ctx.user.id);
+  const rows = db.messagesOf(room.id)
+    .filter((m) => !m.purged && !hidden.has(m.id))
+    .slice()
+    .sort((a, b2) => (a.seq || 0) - (b2.seq || 0))
+    .map((m) => {
+      const t = new Date(m.createdAt || 0);
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate()) +
+        ' ' + pad(t.getHours()) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds());
+      const who = m.kind === 'system' ? '系统通知' : (roomDisplayName(room.id, m.senderId) || '未知用户');
+      let text = String(m.content || '');
+      if (m.recalled) text = '（该消息已撤回） ' + text;
+      if (m.fileId) {
+        const f = db.getFile(m.fileId);
+        if (f) text += (text ? ' ' : '') + '[附件：' + (f.name || '文件') + ']';
+      }
+      return '[' + stamp + '] ' + who + '：' + text;
+    });
+
+  const head = [
+    '轻聊 · 聊天记录导出',
+    '房间：' + (room.name || '未命名'),
+    '导出时间：' + new Date().toLocaleString('zh-CN'),
+    '消息条数：' + rows.length,
+    room.dissolved ? '房间状态：已解散（保留至 ' +
+      new Date(roomRetainUntil(room)).toLocaleString('zh-CN') + '）' : '房间状态：正常',
+    '────────────────────',
+    ''
+  ].join('\r\n');
+  const body = Buffer.from(head + rows.join('\r\n') + '\r\n', 'utf8');
+  const ascii = String(room.name || 'chat').replace(/[^\x20-\x7e]/g, '_')
+    .replace(/["\\;]/g, '_').replace(/\s+/g, '_') || 'chat';
+  res.writeHead(200, {
+    'Content-Type': 'text/plain; charset=utf-8',
+    'Content-Length': body.length,
+    // 注意：filename= 必须是纯 ASCII，中文只能放在 RFC 5987 的 filename* 里（百分号编码后也是 ASCII）
+    'Content-Disposition': "attachment; filename=\"" + ascii + "-chat.txt\"; filename*=UTF-8''" +
+      encodeURIComponent((room.name || 'chat') + '-聊天记录.txt')
+  });
+  res.end(body);
 });
 
 /* ---------------- 群管理：官职任命 / 禁言 / 踢人 ---------------- */

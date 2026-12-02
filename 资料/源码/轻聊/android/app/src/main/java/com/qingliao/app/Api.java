@@ -206,8 +206,9 @@ public class Api {
     public static class Room {
         public String id = "", kind = "", name = "", role = "", roleName = "";
         public int memberCount;
-        public boolean joined, hasPassword, dissolved, muted, official, canDissolve;
-        public long createdAt;
+        public boolean joined, hasPassword, dissolved, muted, official, canDissolve, canExport;
+        public long createdAt, retainUntil;
+        public int retentionHours;
         public String ownerName = "";
     }
 
@@ -234,7 +235,9 @@ public class Api {
     public static class MemberPage {
         public List<Member> members = new ArrayList<Member>();
         public String myRole = "", roomName = "";
-        public boolean canManage, canDissolve, publicHall, master, dissolved;
+        public boolean canManage, canDissolve, publicHall, master, dissolved, canExport;
+        public long retainUntil;
+        public int retentionHours;
         public String heirId = "", myRoomNickname = "";
     }
 
@@ -259,7 +262,9 @@ public class Api {
         public List<String> purgedIds = new ArrayList<String>();
         public long lastSeq;
         public int total;
-        public boolean canPost, muted, joined, dissolved;
+        public boolean canPost, muted, joined, dissolved, canExport;
+        public long retainUntil;
+        public int retentionHours;
         public String kind = "", roleName = "";
     }
 
@@ -293,6 +298,9 @@ public class Api {
         r.muted = o.optBoolean("muted", false);
         r.official = o.optBoolean("official", false);
         r.canDissolve = o.optBoolean("canDissolve", false);
+        r.canExport = o.optBoolean("canExport", false);
+        r.retainUntil = o.optLong("retainUntil", 0);
+        r.retentionHours = o.optInt("retentionHours", 0);
         r.createdAt = o.optLong("createdAt", 0);
         r.ownerName = o.optString("ownerName", "");
         return r;
@@ -797,6 +805,9 @@ public class Api {
         p.publicHall = j.optBoolean("publicHall", false);
         p.master = j.optBoolean("master", false);
         p.dissolved = j.optBoolean("dissolved", false);
+        p.canExport = j.optBoolean("canExport", false);
+        p.retainUntil = j.optLong("retainUntil", 0);
+        p.retentionHours = j.optInt("retentionHours", 0);
         JSONArray arr = j.optJSONArray("members");
         if (arr != null) {
             for (int i = 0; i < arr.length(); i++) {
@@ -850,10 +861,19 @@ public class Api {
         unwrap(postJson("/api/rooms/" + roomId + "/heir", req));
     }
 
-    public void dissolveRoom(String roomId) throws ApiException {
+    /** 解散房间；hours 为房主选择的保留时长（1～120 小时） */
+    public void dissolveRoom(String roomId, int hours) throws ApiException {
         JSONObject req = new JSONObject();
-        try { req.put("confirm", true); } catch (JSONException ignored) { }
+        try {
+            req.put("confirm", true);
+            req.put("retentionHours", Math.max(1, Math.min(120, hours)));
+        } catch (JSONException ignored) { }
         unwrap(postJson("/api/rooms/" + roomId + "/dissolve", req));
+    }
+
+    /** 聊天记录导出入口（Downloads 会带上 token / Cookie） */
+    public String exportUrl(String roomId) {
+        return "/api/rooms/" + roomId + "/export";
     }
 
     public void setRoomNickname(String roomId, String nickname) throws ApiException {
@@ -878,6 +898,9 @@ public class Api {
         p.muted = j.optBoolean("muted", false);
         p.joined = j.optBoolean("joined", false);
         p.dissolved = j.optBoolean("dissolved", false);
+        p.canExport = j.optBoolean("canExport", false);
+        p.retainUntil = j.optLong("retainUntil", 0);
+        p.retentionHours = j.optInt("retentionHours", 0);
         p.kind = j.optString("kind", "");
         p.roleName = j.optString("roleName", "");
 

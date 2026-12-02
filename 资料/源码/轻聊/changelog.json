@@ -3,6 +3,16 @@
   "contact": "ngkz5993@agent.qq.com",
   "releases": [
     {
+      "version": "3.1.9",
+      "code": 46,
+      "date": "2026-12-02",
+      "changes": [
+        "APK 播放参考哔哩终端方案接入 ijkplayer 自带解码：低版本 Android 5.x 也能播 MKV/HEVC/FLV，失败自动回退系统 VideoView",
+        "解散保留期由房主自选（1 小时～5 天），默认 1 天；系统通知写明保留时长",
+        "已解散房间支持导出聊天记录为 txt（网页直接下载 / APK 存到下载目录）"
+      ]
+    },
+    {
       "version": "3.1.8",
       "code": 45,
       "date": "2026-12-01",
