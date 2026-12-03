@@ -17,8 +17,8 @@ const apkBlock = [
   '',
 ].join('\n');
 
-fs.writeFileSync('D:/apk-download-site/资料/资料总记录.txt', usbRec + apkBlock, 'utf8');
-const out = fs.readFileSync('D:/apk-download-site/资料/资料总记录.txt', 'utf8');
+fs.writeFileSync('D:/Git 本地工作/资料/资料总记录.txt', usbRec + apkBlock, 'utf8');
+const out = fs.readFileSync('D:/Git 本地工作/资料/资料总记录.txt', 'utf8');
 console.log('BOM 校验:', Buffer.from(out, 'utf8').slice(0,3).toString('hex'));
 console.log('总行数:', out.split('\n').length);
 console.log('含 APK 条目:', out.includes('APK下载站（云端下载站'));

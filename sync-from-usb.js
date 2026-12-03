@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const USB = 'E:/资料';
-const REPO = 'D:/apk-download-site';
+const REPO = 'D:/Git 本地工作';
 const DEST = path.join(REPO, '资料');
 
 const EXCLUDE_DIRS = new Set(['游戏成果']);
