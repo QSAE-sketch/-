@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>下载站管理</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font:15px/1.5 "Microsoft YaHei",sans-serif;background:#f5f6f8;color:#17181c}
+  header{position:sticky;top:0;background:#fff;padding:12px 14px;border-bottom:1px solid #e5e7eb;z-index:2}
+  h1{font-size:17px;margin:0 0 3px}
+  #note{font-size:12px;color:#2563eb;min-height:18px;word-break:break-all}
+  .bar{display:flex;flex-wrap:wrap;gap:7px;padding:10px 14px;background:#fff;border-bottom:1px solid #e5e7eb}
+  button{padding:9px 12px;border:1px solid #d1d5db;background:#f6f7f9;border-radius:7px;font-size:14px;min-height:40px}
+  button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
+  #list{padding:8px 12px 120px}
+  .card{background:#fff;border:1px solid #e5e7eb;border-radius:8px;margin-bottom:8px;padding:10px 12px;position:relative}
+  .card.sel{border-color:#2563eb;background:#f0f6ff}
+  .card.off{opacity:.5}
+  .row1{display:flex;align-items:center;gap:10px}
+  .num{color:#9ca3af;font-size:12px;width:22px}
+  .nm{flex:1;font-size:15px;word-break:break-all}
+  .tp{font-size:11px;color:#6b7280;border:1px solid #e5e7eb;border-radius:4px;padding:1px 5px}
+  .chk{width:24px;height:24px;accent-color:#2563eb}
+  .meta{font-size:12px;color:#6b7280;margin-top:5px;word-break:break-all;padding-left:32px}
+  .panel{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #d1d5db;padding:10px 12px;z-index:3}
+  .panel .line{display:flex;gap:7px;margin-bottom:7px}
+  input{flex:1;min-width:0;padding:9px;border:1px solid #d1d5db;border-radius:7px;font-size:14px}
+  .btns{display:flex;gap:7px}
+  .btns button{flex:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>下载站管理（手机版）</h1>
+  <div id="note">正在读取云端清单…</div>
+</header>
+<div class="bar">
+  <button onclick="reload()">刷新</button>
+  <button onclick="move(-1)">上移</button>
+  <button onclick="move(1)">下移</button>
+  <button onclick="toTop()">置顶</button>
+  <button onclick="toggle()">启用/禁用</button>
+  <button onclick="editRow()">编辑</button>
+  <button onclick="removeRow()">删除</button>
+  <button class="primary" onclick="save()">保存到云端</button>
+</div>
+<div id="list"></div>
+<div class="panel">
+  <div class="line"><input id="addName" placeholder="名字，如 笔记.txt"></div>
+  <div class="line">
+    <input id="addType" placeholder="类型，如 TXT/APK/PDF" style="max-width:44%">
+    <input id="addSize" placeholder="大小，如 12 KB" style="max-width:32%">
+  </div>
+  <div class="line"><input id="addUrl" placeholder="下载链接（可选；外部链接即时生效）"></div>
+  <div class="btns">
+    <button id="addBtn" class="primary" onclick="submitRow()">添加条目</button>
+    <button onclick="cancelEdit()">取消</button>
+  </div>
+  <input type="hidden" id="addStored">
+</div>
+<script>
+var API='https://apk-download-site.app.workbuddy.host/.cloud/database/rest/apk_catalog';
+var KEY='x-wb-webapp-access-key: [已隐去]';
+function $(id){return document.getElementById(id);}
+function note(t){$('note').textContent=t;}
+var rows=[],sel=-1,editing=-1;
+
+function req(method,query,body,cb){
+  var x=new XMLHttpRequest();
+  x.open(method,API+(query||''),true);
+  x.setRequestHeader('x-wb-webapp-access-key','[已隐去]');
+  if(body!==null&&body!==undefined){x.setRequestHeader('Content-Type','application/json');}
+  x.onreadystatechange=function(){
+    if(x.readyState!==4)return;
+    if(x.status>=200&&x.status<300){var d=null;try{d=x.responseText?JSON.parse(x.responseText):null;}catch(e){}
+      cb(true,d);}else{cb(false,'HTTP '+x.status+' '+(x.responseText||'').slice(0,120));}
+  };
+  x.onerror=function(){cb(false,'网络错误（检查网络后重试）');};
+  try{x.send(body===null||body===undefined?null:JSON.stringify(body));}catch(e){cb(false,e.message);}
+}
+
+// 删除站点上的托管文件（serve.js /delete 接口），尽力而为不影响清单保存
+function delFile(name,cb){
+  var x=new XMLHttpRequest();
+  x.open('POST','https://apk-download-site.app.workbuddy.host/delete?sharecode=QQKVVQEL2D&name='+encodeURIComponent(name),true);
+  x.setRequestHeader('x-upload-key','[已隐去]');
+  x.onreadystatechange=function(){if(x.readyState===4&&cb)cb(x.status>=200&&x.status<300);};
+  x.onerror=function(){if(cb)cb(false);};
+  try{x.send(null);}catch(e){if(cb)cb(false);}
+}
+// 该云端条目的文件是否托管在站点上
+function hostedName(r){
+  if(r.download_url)return null;
+  if(r.stored_name)return r.stored_name;
+  if(/\.apk$/i.test(r.file_name))return r.file_name;
+  return null;
+}
+
+function render(){
+  var box=$('list');box.innerHTML='';
+  for(var i=0;i<rows.length;i++){
+    var r=rows[i];
+    var d=document.createElement('div');
+    d.className='card'+(i===sel?' sel':'')+(r.enabled?'':' off');
+    var h='<div class="row1"><span class="num">'+(i+1)+'</span>'+
+      '<input type="checkbox" class="chk"'+(r.enabled?' checked':'')+'>'+
+      '<span class="nm"></span><span class="tp"></span></div>'+
+      '<div class="meta"></div>';
+    d.innerHTML=h;
+    d.querySelector('.nm').textContent=r.name;
+    d.querySelector('.tp').textContent=r.type||'其他';
+    d.querySelector('.meta').textContent=(r.size?r.size+' · ':'')+(r.url?('链接: '+r.url):'站点内文件');
+    (function(idx){d.onclick=function(){sel=idx;render();};})(i);
+    var cb=d.querySelector('.chk');
+    (function(idx,c){c.onclick=function(ev){ev.stopPropagation();rows[idx].enabled=c.checked;sel=idx;render();};})(i,cb);
+    box.appendChild(d);
+  }
+}
+
+function reload(){
+  note('正在读取云端清单…');
+  req('GET','?select=id,file_name,display_name,size_label,sort_order,enabled,download_url,file_type,stored_name&order=sort_order.asc',null,function(ok,d){
+    if(!ok){note('读取失败：'+d);return;}
+    rows=[];
+    for(var i=0;i<d.length;i++){var r=d[i];rows.push({id:r.id,name:r.file_name,label:r.display_name,size:r.size_label||'',type:r.file_type||'APK',stored:r.stored_name||'',enabled:r.enabled!==false,url:r.download_url||''});}
+    sel=-1;resetForm();render();note('已读取 '+rows.length+' 项（改动后点「保存到云端」生效）');
+  });
+}
+function move(dd){
+  if(sel<0)return note('先点选一项');
+  var j=sel+dd;if(j<0||j>=rows.length)return;
+  var t=rows[sel];rows[sel]=rows[j];rows[j]=t;sel=j;render();note('顺序已调整，点「保存到云端」生效');
+}
+function toTop(){
+  if(sel<=0)return note('先点选非第一项');
+  var t=rows.splice(sel,1)[0];rows.unshift(t);sel=0;render();note('已置顶，点「保存到云端」生效');
+}
+function toggle(){
+  if(sel<0)return note('先点选一项');
+  rows[sel].enabled=!rows[sel].enabled;render();note('已切换，点「保存到云端」生效');
+}
+function removeRow(){
+  if(sel<0)return note('先点选一项');
+  rows.splice(sel,1);sel=-1;resetForm();render();note('已移除，点「保存到云端」生效');
+}
+function editRow(){
+  if(sel<0)return note('先点选一项');
+  editing=sel;
+  $('addName').value=rows[sel].name;$('addType').value=rows[sel].type||'其他';
+  $('addSize').value=rows[sel].size||'';$('addUrl').value=rows[sel].url||'';$('addStored').value=rows[sel].stored||'';
+  $('addBtn').textContent='应用修改';note('编辑第 '+(sel+1)+' 项，改完点「应用修改」');
+}
+function resetForm(){editing=-1;$('addBtn').textContent='添加条目';$('addName').value='';$('addType').value='';$('addSize').value='';$('addUrl').value='';$('addStored').value='';}
+function cancelEdit(){resetForm();note('已取消');}
+function submitRow(){
+  var name=$('addName').value.replace(/^\s+|\s+$/g,'');
+  if(!name)return note('请填名字');
+  for(var i=0;i<rows.length;i++){if(i!==editing&&rows[i].name===name)return note('已存在同名条目');}
+  var o={name:name,type:$('addType').value.replace(/^\s+|\s+$/g,'')||'其他',size:$('addSize').value.replace(/^\s+|\s+$/g,''),url:$('addUrl').value.replace(/^\s+|\s+$/g,''),stored:$('addStored').value.replace(/^\s+|\s+$/g,'')};
+  if(editing>=0){for(var k in o)rows[editing][k]=o[k];note('已修改「'+name+'」，点「保存到云端」生效');}
+  else{rows.push({name:o.name,label:o.name,type:o.type,size:o.size,url:o.url,stored:o.stored,enabled:true});sel=rows.length-1;note('已添加「'+name+'」，点「保存到云端」生效');}
+  resetForm();render();
+}
+
+function save(){
+  note('正在保存到云端…');
+  // 1) 读出云端现有全部（拿 id/name）
+  req('GET','?select=id,file_name,stored_name,download_url',null,function(ok1,cur){
+    if(!ok1){note('保存失败（读取云端）：'+cur);return;}
+    var byName={},i;
+    for(i=0;i<cur.length;i++)byName[cur[i].file_name]=cur[i].id;
+    var wanted={};for(i=0;i<rows.length;i++)wanted[rows[i].name]=1;
+    var steps=0,done=0,failed=[];
+    function finish(){if(failed.length){note('保存完成，但有 '+failed.length+' 项失败：'+failed.join('; '));}else{note('已同步 '+rows.length+' 项到云端，线上即时生效');reload();}}
+    function next(){if(done===steps)return finish();}
+    // 2) 删除云端多余的（托管文件也一并删）
+    for(i=0;i<cur.length;i++){
+      if(!wanted[cur[i].file_name]){
+        var hn=hostedName(cur[i]);
+        if(hn)delFile(hn,null);
+        steps++;(function(fn,id){req('DELETE','?id=eq.'+id,null,function(ok,d){if(!ok)failed.push('删 '+fn);done++;next();});})(cur[i].file_name,cur[i].id);
+      }
+    }
+    // 3) 更新/新增每一项
+    for(i=0;i<rows.length;i++){
+      (function(r,idx){
+        var payload={file_name:r.name,display_name:r.label||r.name,size_label:r.size||'',file_type:r.type||'其他',stored_name:r.stored||null,sort_order:idx,enabled:r.enabled!==false,download_url:r.url||null};
+        steps++;
+        if(byName[r.name]){
+          req('PATCH','?id=eq.'+byName[r.name],payload,function(ok,d){if(!ok)failed.push('改 '+r.name);done++;next();});
+        }else{
+          req('POST','',payload,function(ok,d){if(!ok)failed.push('加 '+r.name);done++;next();});
+        }
+      })(rows[i],i);
+    }
+    if(steps===0)finish();
+  });
+}
+reload();
+</script>
+</body>
+</html>

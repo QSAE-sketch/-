@@ -1,0 +1,15 @@
+# APK 下载站 · 文件本体索引
+
+## 说明
+按资料库规则，二进制大文件（APK）不入库。此处仅记录线上托管文件清单与本地位置。
+
+- 线上站点：https://apk-download-site.app.workbuddy.host/?sharecode=QQKVVQEL2D
+- 本地工作副本（当前有效）：D:\.workbuddy\2026-11-10-21-12-56\apk-site\files\
+- 线上文件目录与本地一致；新增文件经管理器「保存到云端」自动上传，或直传接口 /upload
+
+## 托管文件（截至 2026-12-03）
+- 各类 APK 约 30 个（哔哩终端、泰拉瑞亚、斗地主、植物大战僵尸、轻聊各版本、天线OPENWIRE 各版本等）
+- 非 APK：2cbb6205...txt.bin、新建 文本文档.txt.bin
+
+## 源码
+见同目录 site/、manager/、manager-android/（密钥已脱敏为 [已隐去]，实际值见工作区源码）

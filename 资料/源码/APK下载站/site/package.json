@@ -1,0 +1,9 @@
+{
+  "name": "apk-download-site",
+  "version": "1.0.0",
+  "private": true,
+  "main": "serve.js",
+  "scripts": {
+    "start": "node serve.js"
+  }
+}

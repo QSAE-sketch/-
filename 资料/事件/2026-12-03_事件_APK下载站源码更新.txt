@@ -1,0 +1,9 @@
+2026-12-03 APK 下载站源码同步（最新工作版）
+
+站点源码：serve.js 区分三种 Content-Type（html/apk/bin），修复首页被当附件下载的问题；新增 /stat /upload /delete 直传接口（密钥校验+防路径穿越）。
+管理器：电脑端保存时自动比对并上传文件本体、删除条目联动删线上文件；手机端删除联动删线上文件。
+迁移：站点源码与文件暂存目录从 Downloads 迁到工作空间 apk-site/；发布目录随之迁移，链接与沙箱不变。
+新增：轻聊-v3.1.9.apk（5.2 MB）已上传并加入清单（sort_order=29）。
+exe：已从回收站还原，本次未重新编译。
+
+源码已按规则脱敏同步到 资料/源码/APK下载站/（site/、manager/、manager-android/、脚本），publishableKey 值替换为 [已隐去]。文件本体不入库，见 文件索引.txt。

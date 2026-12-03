@@ -1,13 +1,18 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const https = require('https');
 const { createWorkBuddyCloud } = require('@tencent-ai/workbuddy-cloud-sdk');
 
 const publicConfig = {
   endpoint: 'https://apk-download-site.app.workbuddy.host',
   oauthRelayBaseUrl: 'https://www.workbuddy.cn/v2/as/genie-baas/oauth',
-  publishableKey: 'wbpk_al8DGujKMUoSkD3CtP5Rsa_KHdhhRdGEu50JsJS0HiN5EZqZyHt2iSf'
+  publishableKey: '[已隐去]'
 };
+
+const SITE_HOST = 'apk-download-site.app.workbuddy.host';
+const SITE_SHARE = 'QQKVVQEL2D';
+const UPLOAD_KEY = publicConfig.publishableKey;
 
 const cloud = createWorkBuddyCloud({
   endpoint: publicConfig.endpoint,
@@ -15,7 +20,7 @@ const cloud = createWorkBuddyCloud({
   publishableKey: publicConfig.publishableKey
 });
 
-const SITE_FILES = 'C:/Users/Administrator/Downloads/apk-site/files';
+const SITE_FILES = 'D:/.workbuddy/2026-11-10-21-12-56/apk-site/files';
 let cachePath = '';
 let win = null;
 
@@ -77,6 +82,104 @@ function writeCache(rows) {
   try { fs.writeFileSync(cachePath, JSON.stringify(rows, null, 2), 'utf8'); } catch (e) { /* ignore */ }
 }
 
+// ---- 站点文件直传（serve.js 的 /stat /upload /delete 接口）----
+
+// 该条目的文件是否托管在站点上，托管则返回服务器上的文件名
+function serverFileName(r) {
+  if (r.url) return null;                       // 外部链接，不管文件
+  if (r.stored) return r.stored;                // 非 APK 托管名（xxx.bin）
+  if (/\.apk$/i.test(r.name)) return r.name;    // APK 用本名
+  return null;
+}
+
+function siteStat(name) {
+  return new Promise(function (resolve) {
+    const req = https.request({
+      host: SITE_HOST,
+      path: '/stat?sharecode=' + SITE_SHARE + '&name=' + encodeURIComponent(name),
+      method: 'GET',
+      headers: { 'x-upload-key': UPLOAD_KEY }
+    }, function (res) {
+      let d = '';
+      res.on('data', function (c) { d += c; });
+      res.on('end', function () {
+        try { resolve(JSON.parse(d)); } catch (e) { resolve({ ok: false }); }
+      });
+    });
+    req.on('error', function () { resolve({ ok: false }); });
+    req.end();
+  });
+}
+
+function siteUpload(localPath, name) {
+  return new Promise(function (resolve) {
+    let size = 0;
+    try { size = fs.statSync(localPath).size; } catch (e) { return resolve({ ok: false, error: '本地文件读不到' }); }
+    const req = https.request({
+      host: SITE_HOST,
+      path: '/upload?sharecode=' + SITE_SHARE + '&name=' + encodeURIComponent(name),
+      method: 'POST',
+      headers: {
+        'x-upload-key': UPLOAD_KEY,
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': size
+      }
+    }, function (res) {
+      let d = '';
+      res.on('data', function (c) { d += c; });
+      res.on('end', function () {
+        if (res.statusCode === 200) resolve({ ok: true });
+        else resolve({ ok: false, error: 'HTTP ' + res.statusCode + ' ' + d.slice(0, 120) });
+      });
+    });
+    req.on('error', function (e) { resolve({ ok: false, error: e.message }); });
+    fs.createReadStream(localPath).pipe(req);
+  });
+}
+
+function siteDelete(name) {
+  return new Promise(function (resolve) {
+    const req = https.request({
+      host: SITE_HOST,
+      path: '/delete?sharecode=' + SITE_SHARE + '&name=' + encodeURIComponent(name),
+      method: 'POST',
+      headers: { 'x-upload-key': UPLOAD_KEY, 'Content-Length': 0 }
+    }, function (res) {
+      res.resume();
+      res.on('end', function () { resolve({ ok: res.statusCode === 200 }); });
+    });
+    req.on('error', function () { resolve({ ok: false }); });
+    req.end();
+  });
+}
+
+// 保存清单前/后，把文件本体和云端对齐：缺的上传，删掉的清理
+async function syncFiles(rows, removedRows) {
+  const notes = [];
+  for (const r of rows) {
+    const fn = serverFileName(r);
+    if (!fn) continue;
+    const localPath = path.join(SITE_FILES, fn);
+    let local = null;
+    try { local = fs.statSync(localPath); } catch (e) { /* 本地没有 */ }
+    const remote = await siteStat(fn);
+    if (local && (!remote.exists || remote.size !== local.size)) {
+      const up = await siteUpload(localPath, fn);
+      if (up.ok) notes.push('已上传 ' + r.name);
+      else notes.push('上传失败 ' + r.name + '：' + (up.error || '未知'));
+    } else if (!local && !remote.exists) {
+      notes.push('缺文件本体 ' + r.name + '（点「选择本地文件」重新选一次）');
+    }
+  }
+  for (const r of removedRows) {
+    const fn = serverFileName(r);
+    if (!fn) continue;
+    await siteDelete(fn);
+    try { fs.unlinkSync(path.join(SITE_FILES, fn)); } catch (e) { /* 本来就没有 */ }
+  }
+  return notes;
+}
+
 ipcMain.handle('load', async function () {
   try {
     const rows = await loadCloud();
@@ -122,7 +225,11 @@ ipcMain.handle('save', async function (e, rows) {
       if (!out.data || !out.data.length) throw new Error(r.name + ' 未写入（权限被拒）');
     }
     writeCache(rows);
-    return { ok: true, note: '已同步 ' + rows.length + ' 项到云端，线上即时生效' };
+    const removedRows = current.filter(function (r) { return !wanted.has(r.name); });
+    const fileNotes = await syncFiles(rows, removedRows);
+    let note = '已同步 ' + rows.length + ' 项到云端，线上即时生效';
+    if (fileNotes.length) note += '\n' + fileNotes.join('\n');
+    return { ok: true, note: note };
   } catch (e) {
     return { ok: false, note: e.message };
   }

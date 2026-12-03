@@ -8,7 +8,7 @@
   body{margin:0;font:14px/1.5 "Microsoft YaHei","Segoe UI",sans-serif;background:#fff;color:#17181c;display:flex;flex-direction:column;height:100vh}
   header{padding:14px 18px;border-bottom:1px solid #e5e7eb}
   h1{font-size:18px;margin:0 0 4px}
-  #note{font-size:13px;color:#2563eb;min-height:20px}
+  #note{font-size:13px;color:#2563eb;min-height:20px;white-space:pre-wrap}
   .bar{display:flex;gap:8px;padding:12px 18px;flex-wrap:wrap;border-bottom:1px solid #e5e7eb}
   button{padding:7px 13px;border:1px solid #d1d5db;background:#f6f7f9;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
   button.primary{background:#2563eb;color:#fff;border-color:#2563eb}
@@ -64,7 +64,7 @@
   <button id="addBtn" onclick="submitRow()">添加条目</button>
   <button onclick="cancelEdit()">取消编辑</button>
 </div>
-<footer>添加时填：名字 / 类型 / 大小（选本地文件会自动带出，可改）。非 APK 文件会托管为 .bin，保证点了就下载而不是在浏览器打开；文件本体仍需发布一次才能在远程下载，填外部链接则即时生效。</footer>
+<footer>添加时填：名字 / 类型 / 大小（选本地文件会自动带出，可改）。非 APK 文件会托管为 .bin，保证点了就下载而不是在浏览器打开；点「保存到云端」时文件会自动上传，无需重新发布。填外部链接则即时生效。</footer>
 
 <script>
 const { ipcRenderer } = require('electron');
@@ -179,7 +179,7 @@ async function pick() {
   $('addSize').value = r.size;
   $('addStored').value = r.stored;
   note(r.copied
-    ? ('已选择「' + r.name + '」' + (r.stored ? '，托管为 ' + r.stored + '（点了就下载）' : '') + '；文件本体还需发布一次才能远程下载')
+    ? ('已选择「' + r.name + '」' + (r.stored ? '，托管为 ' + r.stored + '（点了就下载）' : '') + '；点「保存到云端」时自动上传到站点')
     : '文件已选择，但复制到站点目录失败');
 }
 async function save() {

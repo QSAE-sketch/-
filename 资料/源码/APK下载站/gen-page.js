@@ -1,7 +1,7 @@
 var https = require('https');
 var fs = require('fs');
 
-var KEY = 'wbpk_al8DGujKMUoSkD3CtP5Rsa_KHdhhRdGEu50JsJS0HiN5EZqZyHt2iSf';
+var KEY = '[已隐去]';
 var SHARE = '?sharecode=QQKVVQEL2D';
 var OUT = 'C:/Users/Administrator/Downloads/apk-site/index.html';
 var API = '/.cloud/database/rest/apk_catalog?select=file_name,size_label,download_url,file_type,stored_name&enabled=eq.true&order=sort_order.asc';
