@@ -1,0 +1,26 @@
+2026-12-03 轻聊 3.2.0：修 APK 主页公共大厅 + 网盘弹窗
+
+一、大佬反馈
+- "手机试过，主页那个还是解散的那个" —— 上一轮只修了服务端 publicRoom() 与网页，APK 端没用上。
+- "删掉了文件之后弹窗没有自己消失" —— 网盘文件操作弹窗不关。
+- "你就不能稍微验证一下" —— 本轮做编译 + 静态核对 + 线上接口核对；实机模拟器反复 offline/DEXOPT 失败，环境限制未能完成真机截图验证（已如实说明）。
+
+二、根因与修复
+1. APK 主页公共大厅选错
+   - 服务端 /api/rooms 早就在响应里下发 publicRoomId（指向 4 人正主 r_8606...），但 APK 的 Api.rooms() 只解析 rooms 数组、把 publicRoomId 丢了。
+   - HomePage 自己取列表第一个 kind=public → 历史遗留多个 public 房间时取到被解散/空置的那个。
+   - 修复：Api 增 publicRoomId 字段并在 rooms() 解析；HomePage 优先按该 ID 匹配房间，兜底只在未解散的 public 里挑，仍不拿普通房间顶替。
+2. 网盘弹窗不自动关
+   - fileActions / trashActions 的「放入回收站」「彻底删除」「恢复」成功后只 load() 刷新列表，外层 Dlg.base 详情弹窗没 dismiss。
+   - 修复：用 dlgBox[] 持有弹窗引用，操作成功后 dismiss；「移动到…」弹窗点目录/新建目录后也会关闭（原来同样不关）。
+
+三、验证
+- 编译通过：versionCode 47 / versionName 3.2.0，签名有效；APK 5444431 B，C:/Users/Administrator/Downloads/轻聊-v3.2.0.apk。
+- 全量测试 906/0（服务端/网页未改动，无回归）。
+- 线上接口实测：/api/rooms 下发 publicRoomId=r_86064996929b51073b7efedc，dissolved=false，就是 4 人正主。
+- 静态核对：Api/HomePage/DrivePage 的修复点均在编译产物对应源码里。
+- 线上无需重新部署（本轮只改 APK，服务端与网页未变，线上仍 3.1.9 code46）。
+
+四、备注
+- 按规则二进制 APK 不入库，只在 资料/游戏成果/轻聊/说明.txt 留索引；Downloads 里有实际文件。
+- 模拟器环境（Android 5.0.2 AVD）反复 offline、INSTALL_FAILED_DEXOPT，实机截图验证未完成；真机效果需大佬装上确认。

@@ -657,3 +657,5 @@ code-generator → code-to-website → html-to-windows-exe → desktop-to-remote
 
 · 2026-12-02 轻聊 v3.1.9：APK 内置 ijkplayer 兼容 Android 5.x 低版本播 MKV/HEVC/FLV（失败回退系统播放器）；解散保留期房主自选 1 小时～5 天（默认 1 天）；已解散房间支持导出聊天记录 txt（网页+APK）；全量测试 906/0；已部署线上，APK code46 放 Downloads 与 游戏成果/轻聊/
 · 2026-12-03 APK下载站源码更新：serve.js 三类型修复+直传接口，管理器自动上传/删除联动，源码迁工作空间；轻聊 v3.1.9 上线；源码脱敏同步至资料/源码/APK下载站/
+
+· 2026-12-03 轻聊 v3.2.0：APK 主页公共大厅改用服务端下发的 publicRoomId 定位（修复手机端仍显示解散厅）；网盘删除/恢复/移动后弹窗自动关闭；仅 APK 改动，线上仍 3.1.9；全量测试 906/0；APK code47 放 Downloads

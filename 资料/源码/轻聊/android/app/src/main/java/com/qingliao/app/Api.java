@@ -41,6 +41,8 @@ public class Api {
     private String base;
     private String token = "";
     private boolean gatewayDone = false;
+    /** 服务端指定的公共大厅 ID（/api/rooms 下发），主页必须用它，不能自己取列表第一个 */
+    public String publicRoomId = "";
 
     public Api() {
         this(DEFAULT_BASE);
@@ -602,6 +604,7 @@ public class Api {
 
     public List<Room> rooms() throws ApiException {
         JSONObject j = unwrap(get("/api/rooms"));
+        publicRoomId = j.optString("publicRoomId", "");
         List<Room> out = new ArrayList<Room>();
         JSONArray arr = j.optJSONArray("rooms");
         if (arr != null) {

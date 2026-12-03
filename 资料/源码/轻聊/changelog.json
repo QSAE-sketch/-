@@ -3,6 +3,15 @@
   "contact": "ngkz5993@agent.qq.com",
   "releases": [
     {
+      "version": "3.2.0",
+      "code": 47,
+      "date": "2026-12-03",
+      "changes": [
+        "APK 主页公共大厅改用服务端 /api/rooms 下发的 publicRoomId 定位，历史多 public 房间时不再错选被解散的那个",
+        "APK 网盘：放入回收站/彻底删除/恢复/移动文件后，操作弹窗自动关闭（原来只刷新列表，弹窗还杵着）"
+      ]
+    },
+    {
       "version": "3.1.9",
       "code": 46,
       "date": "2026-12-02",

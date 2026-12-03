@@ -79,3 +79,8 @@ APK 功能（3.0.0，功能不再裁剪）：
 - 已解散房间新增「导出聊天记录」：网页直接下载 txt，APK 存到下载目录；仅房间成员/系统权限可导出，保留期结束后数据清除。
 - APK：C:/Users/Administrator/Downloads/轻聊-v3.1.9.apk（5444131 B，versionCode 46，签名有效）。
 - 全量测试 906/0（新增 6 条：保留期上下限钳制、导出权限、导出内容）。
+
+【2026-12-03 轻聊 v3.2.0 / code 47】（二进制 APK 按规则不入库，仅留索引）
+- APK 主页公共大厅改用服务端 /api/rooms 下发的 publicRoomId 定位，历史多个 public 房间时不再错选被解散的那个。
+- 网盘：放入回收站/彻底删除/恢复/移动文件后，操作弹窗自动关闭。
+- 产物位置：C:/Users/Administrator/Downloads/轻聊-v3.2.0.apk（5444431 B，versionCode47，签名有效）。

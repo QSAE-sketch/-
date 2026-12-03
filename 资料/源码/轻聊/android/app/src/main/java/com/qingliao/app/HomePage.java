@@ -28,12 +28,25 @@ public class HomePage extends Page {
             public void run() {
                 try {
                     List<Api.Room> rooms = act.api().rooms();
+                    // 服务端 /api/rooms 会下发 publicRoomId（唯一正确的公共大厅）。
+                    // 必须先按这个 ID 找；历史遗留多个 public 房间时，按列表第一个取会
+                    // 取到被解散/空置的那个，主页看起来就像公共大厅坏了。
+                    String pid = act.api().publicRoomId;
                     Api.Room pub = null;
                     for (int i = 0; i < rooms.size(); i++) {
-                        // 只认 kind=public 的公共大厅。绝不拿第一个房间兜底：
-                        // 否则公共大厅缺失时会把「Bug反馈」等房间顶替到主页，看起来就像
-                        // 公共聊天室被替换掉了（网页端出过同一类错位）。
-                        if ("public".equals(rooms.get(i).kind)) { pub = rooms.get(i); break; }
+                        Api.Room r = rooms.get(i);
+                        if ("public".equals(r.kind) && pid != null && pid.equals(r.id)) {
+                            pub = r;
+                            break;
+                        }
+                    }
+                    // 服务端没下发 ID 时的兜底：只在未解散的 public 里挑，仍绝不拿
+                    // 第一个普通房间顶替（避免「Bug反馈」被当成公共大厅）。
+                    if (pub == null) {
+                        for (int i = 0; i < rooms.size(); i++) {
+                            Api.Room r = rooms.get(i);
+                            if ("public".equals(r.kind) && !r.dissolved) { pub = r; break; }
+                        }
                     }
                     publicRoom = pub;
                     try {

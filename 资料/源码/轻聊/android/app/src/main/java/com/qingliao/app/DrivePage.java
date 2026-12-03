@@ -437,6 +437,7 @@ public class DrivePage extends Page {
     /* ================================================================ */
 
     private void fileActions(final Api.DriveFile f) {
+        final android.app.Dialog[] dlgBox = new android.app.Dialog[1];
         LinearLayout body = Ui.col(act);
         TextView dl = Ui.button(act, "下载", true);
         dl.setOnClickListener(new View.OnClickListener() {
@@ -482,6 +483,7 @@ public class DrivePage extends Page {
                             act.ui(new Runnable() {
                                 public void run() {
                                     act.toast("已放入回收站（保留 30 天）");
+                                    if (dlgBox[0] != null) dlgBox[0].dismiss();
                                     load();
                                 }
                             });
@@ -495,10 +497,11 @@ public class DrivePage extends Page {
             }
         });
         body.addView(del);
-        Dlg.base(act, f.name, body, "关闭", null, null);
+        dlgBox[0] = Dlg.base(act, f.name, body, "关闭", null, null);
     }
 
     private void trashActions(final Api.DriveFile f) {
+        final android.app.Dialog[] dlgBox = new android.app.Dialog[1];
         LinearLayout body = Ui.col(act);
         TextView rs = Ui.button(act, "恢复", true);
         rs.setOnClickListener(new View.OnClickListener() {
@@ -510,6 +513,7 @@ public class DrivePage extends Page {
                             act.ui(new Runnable() {
                                 public void run() {
                                     act.toast("已恢复");
+                                    if (dlgBox[0] != null) dlgBox[0].dismiss();
                                     load();
                                 }
                             });
@@ -537,6 +541,7 @@ public class DrivePage extends Page {
                                             act.ui(new Runnable() {
                                                 public void run() {
                                                     act.toast("已彻底删除");
+                                                    if (dlgBox[0] != null) dlgBox[0].dismiss();
                                                     load();
                                                 }
                                             });
@@ -552,15 +557,19 @@ public class DrivePage extends Page {
             }
         });
         body.addView(pg);
-        Dlg.base(act, f.name, body, "关闭", null, null);
+        dlgBox[0] = Dlg.base(act, f.name, body, "关闭", null, null);
     }
 
     private void askMove(final Api.DriveFile f) {
+        final android.app.Dialog[] dlgBox = new android.app.Dialog[1];
         LinearLayout body = Ui.col(act);
         List<String> folders = list == null ? new ArrayList<String>() : list.folders;
         TextView root = Ui.button(act, "根目录", false);
         root.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) { move(f, ""); }
+            public void onClick(View v) {
+                if (dlgBox[0] != null) dlgBox[0].dismiss();
+                move(f, "");
+            }
         });
         body.addView(root);
         for (int i = 0; i < folders.size(); i++) {
@@ -568,7 +577,10 @@ public class DrivePage extends Page {
             body.addView(Ui.gap(act, 7));
             TextView b = Ui.button(act, "目录 · " + name, false);
             b.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) { move(f, name); }
+                public void onClick(View v) {
+                    if (dlgBox[0] != null) dlgBox[0].dismiss();
+                    move(f, name);
+                }
             });
             body.addView(b);
         }
@@ -576,6 +588,7 @@ public class DrivePage extends Page {
         TextView nf = Ui.miniBtn(act, "＋ 新建目录并移入");
         nf.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
+                if (dlgBox[0] != null) dlgBox[0].dismiss();
                 Dlg.input(act, "新建目录", "目录名", "", new Dlg.OnText() {
                     public void run(String s) {
                         final String name = s.trim();
@@ -603,7 +616,7 @@ public class DrivePage extends Page {
             }
         });
         body.addView(nf);
-        Dlg.base(act, "移动到…", body, "取消", null, null);
+        dlgBox[0] = Dlg.base(act, "移动到…", body, "取消", null, null);
     }
 
     private void move(final Api.DriveFile f, final String folderName) {
