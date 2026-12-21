@@ -661,3 +661,5 @@ code-generator → code-to-website → html-to-windows-exe → desktop-to-remote
 · 2026-12-03 轻聊 v3.2.0：APK 主页公共大厅改用服务端下发的 publicRoomId 定位（修复手机端仍显示解散厅）；网盘删除/恢复/移动后弹窗自动关闭；仅 APK 改动，线上仍 3.1.9；全量测试 906/0；APK code47 放 Downloads
 
 · 2026-12-03 仓库改名：本地工作副本 D:\apk-download-site → D:\Git 本地工作（整个 .git 目录随之迁移，remote 仍为 https://github.com/QSAE-sketch/-，提交历史与分支不变）；同步更新 sync-from-usb.js / merge-record.js 的硬编码 REPO 路径、四份规则文件（Git 验证/RULES.md、U盘 workbuddy-kb/RULES.md、扫描规则输出.txt、记忆库使用规则.txt）中的路径引用；线上域名 apk-download-site.app.workbuddy.host 与 资料/源码/APK下载站/ 子目录名保持不变（前者是线上地址，后者是源码项目名，均与本地副本名无关）
+
+· 2026-12-21 符号语MoE训练核查+加码准备：核查 E:\符号语AI训练——6 模型权重(greet/game/time/family/shop/router，各0.925M参数)与语料(1963条)齐全、v1.1 于8/19完整训完、无中断checkpoint，"续训"实为加大参数从头重训；本机 torch2.11+cu128/CUDA可用(RTX5060)、解释器用本机venv python(README里baoka旧路径失效)。大佬要求参数改大+十几分钟出一个、规范v0.8只读不改、E盘「训练语料」目录不碰；中途要求Git每步同步→改按规则走D盘Git主库、E盘临时仓库已撤销。加码续训尚未启动(被喊停转向归档)，待确认后继续。已归档：资料/事件/2026-12-21_事件_符号语MoE训练核查与续训准备.txt、资料/资源/2026-12-21_发现_符号语训练环境与路径.txt
