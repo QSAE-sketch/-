@@ -1,0 +1,22 @@
+2026-12-21 符号语 MoE 训练 v1.2：改 CUDA GPU + 参数加码重训
+
+一、大佬指令
+- "把本机的训练脚本改成 GPU 训练，CPU 太慢了。好的。"
+- 沿续早前要求：参数尽量改大、本机约十几分钟出一个模型；规范 v0.8 只读不改；E 盘「训练语料」目录不碰。
+- 源码就地留 E 盘（记忆库规则：D 盘 Git 仓库只存事件/资料/规则，不存源码）；E 盘临时 git 已撤销。
+
+二、改造内容（E:\符号语AI训练）
+- 备份先行：train.py.v1.1.bak / chat.py.v1.1.bak / models_v1.1/（6 个旧权重按版本号保留，不删旧版）。
+- train.py：加 DEVICE(cuda 自动检测)，模型 / 采样 batch / router 的 head 全部 .to(DEVICE)，保存时权重搬回 cpu 兼容 chat.py；配置集中到顶部（MODEL_CFG / BATCH / STEPS / LR）。
+- chat.py：加 DEVICE，6 专家 + 路由 + head 上 GPU，route/reply 的张量带 device，加载新 config 自动适配。
+- 词表仍 481（尊重规范 v0.8）。冒烟测试：LM 与 router 前反向均 OK，logits 在 cuda:0。
+
+三、加码配置与速度实测
+- 模型 embd 128→512、层数 4→12、头 8，参数量 0.92M→38.35M（放大 41 倍）。
+- GPU 实测（RTX5060/7.9GB）：embd512/12层每步 0.123s、显存 2.5GB；定专家 6800 步、路由 7500 步 → 约 14~15 分钟/模型，6 个共约 85 分钟。batch 32→64。
+- 对比：原 CPU 版 0.92M 模型全量约 25 分钟；现 GPU 版单模型 38M 参数约 14 分钟。
+
+四、执行状态
+- 已后台启动 python -u train.py --all，日志 E:\符号语AI训练\train_v1.2.log。
+- 开局验证：device=cuda、GPU 占用 99%、显存 3.7GB、loss 1.46→1.32 正常下降。训练进行中。
+- 待训练完成后：chat.py 实测新模型加载与生成质量；归档完成事件；push 待网络恢复（本地 ahead 多次 commit，代理 127.0.0.1:57455 与直连 GitHub 均超时）。
