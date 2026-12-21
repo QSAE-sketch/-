@@ -1,0 +1,19 @@
+2026-12-21 发现：上古混沌符号语 MoE 训练项目的环境与路径要点
+
+一、本机训练环境（机器 1）
+- torch 2.11.0+cu128，CUDA 可用；GPU = NVIDIA RTX 5060（8GB）。但训练脚本 train.py 是纯 CPU 训练（torch.set_num_threads(8)，未调用 cuda），默认 14 线程可用。
+- 可用 python 解释器 = 本机 WorkBuddy 默认 venv 的 python.exe（3.13.14），torch 已装好。
+
+二、踩坑：README 里的 python 路径是旧机器的
+- E:\符号语AI训练\README.md 与 AI一眼懂指南.md 写的解释器路径是旧用户目录（...\baoka\.workbuddy\...），本机不存在。
+- 正确做法：用本机 WorkBuddy 默认 venv 的 python.exe 直接跑 train.py / chat.py / gen_corpus.py。
+- 记忆：以后在本机复现符号语训练，别照抄 README 的旧路径。
+
+三、项目现状速查
+- 6 个模型权重（greet/game/time/family/shop/router）齐全，各 0.925M 参数，v1.1 于 2026-08-19 完整训完，无中断 checkpoint。
+- 语料 1963 条（all.txt），5 主题分文件。
+- 规范最新稿 v0.8：281 词 + 16 复合词，只读不改；E 盘「训练语料」目录与本项目无关，不碰。
+
+四、续训加码可调参数（train.py）
+- n_embd 128→256/384，n_layer 4→6/8，专家步数 1500→上调，路由 2500→上调；词表 481 不变。
+- 目标：本机约十几分钟出一个模型。
